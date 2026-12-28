@@ -2,7 +2,7 @@ const fs=require('node: fs');
 const path=require('node: path');
 fs.mkdirSync('www', {recursive: true});
 
-for(const file of fs.readdirSync(.)){
+for(const file of fs.readdirSync('.')){
     const ext=path.extname(file);
 
     if(['.html', '.js', '.png'].includes(ext)
