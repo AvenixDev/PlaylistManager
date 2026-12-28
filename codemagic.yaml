@@ -26,4 +26,18 @@ workflows:
             -configuration Debug \
             -destination 'generic/platform=iOS Simulator' \
             CODE_SIGNING_ALLOWED=NO \
+            -derivedDataPath build \
             build
+
+      - name: Test on iPhone simulator
+        script: |
+          set -e
+          xcrun simctl bootstatus "iPhone 17" -b
+          xcrun simctl install "iPhone 17" build/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl launch "iPhone 17" com.yelaziry10.playlistmanager
+          sleep 5
+          mkdir -p screenshots
+          xcrun simctl io "iPhone 17" screenshot screenshots/playlist-manager.png
+
+    artifacts:
+      - screenshots/playlist-manager.png
