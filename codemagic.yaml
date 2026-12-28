@@ -32,12 +32,21 @@ workflows:
       - name: Test on iPhone simulator
         script: |
           set -e
+          APP=build/Build/Products/Debug-iphonesimulator/App.app
+
+          ls -la "$APP/public"
+          test -s "$APP/public/index.html"
+          test -s "$APP/public/app.js"
+
           xcrun simctl bootstatus "iPhone 17" -b
-          xcrun simctl install "iPhone 17" build/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl install "iPhone 17" "$APP"
           xcrun simctl launch "iPhone 17" com.yelaziry10.playlistmanager
-          sleep 5
+          sleep 20
+
           mkdir -p screenshots
           xcrun simctl io "iPhone 17" screenshot screenshots/playlist-manager.png
+          xcrun simctl spawn "iPhone 17" log show --last 2m --info --style compact --predicate 'process == "App" OR process CONTAINS "WebKit"' > screenshots/simulator.log
 
     artifacts:
       - screenshots/playlist-manager.png
+      - screenshots/simulator.log
