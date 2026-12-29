@@ -28,7 +28,7 @@ appId: com.yelaziry10.playlistmanager
 - launchApp
 - assertVisible: "1 songs? on this device.*"
 - takeScreenshot: storage-verified
-  - tapOn: "PlaylistTest"
+- tapOn: "PlaylistTest"
 - tapOn:
     text: "Now Playing"
     optional: true
