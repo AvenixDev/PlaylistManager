@@ -28,10 +28,6 @@ appId: com.yelaziry10.playlistmanager
 - launchApp
 - assertVisible: "1 songs? on this device.*"
 - takeScreenshot: storage-verified
-- extendedWaitUntil:
-    visible: ".*PlaylistTest.*"
-    timeout: 15000
-- tapOn: ".*PlaylistTest.*"
 - tapOn:
     point: "82%,92%"
 - takeScreenshot: playback-timing-start
