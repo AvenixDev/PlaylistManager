@@ -5,4 +5,7 @@ appId: com.yelaziry10.playlistmanager
 - tapOn: ".*Import music.*"
 - takeScreenshot: import-picker
 - tapOn: "Choose Files"
+- extendedWaitUntil:
+    visible: ".*(Recents|Browse|On My iPhone|iCloud Drive).*"
+    timeout: 15000
 - takeScreenshot: files-screen
