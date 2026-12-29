@@ -41,14 +41,13 @@ workflows:
           xcrun simctl bootstatus "iPhone 17" -b
           xcrun simctl install "iPhone 17" "$APP"
           xcrun simctl launch "iPhone 17" com.yelaziry10.playlistmanager
-          open -a Simulator
           sleep 20
 
           mkdir -p screenshots
           xcrun simctl io "iPhone 17" screenshot screenshots/playlist-manager.png
           xcrun simctl spawn "iPhone 17" log show --last 2m --info --style compact --predicate 'process == "App" OR process CONTAINS "WebKit"' > screenshots/simulator.log
          
-          sleep 480
+          
 
     artifacts:
       - screenshots/playlist-manager.png
