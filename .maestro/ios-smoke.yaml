@@ -9,3 +9,22 @@ appId: com.yelaziry10.playlistmanager
     visible: ".*(Recents|Browse|On My iPhone|iCloud Drive).*"
     timeout: 15000
 - takeScreenshot: files-screen
+- tapOn: "Browse"
+- tapOn:
+    text: "On My iPhone"
+    optional: true
+- extendedWaitUntil:
+    visible: ".*PlaylistTest.*"
+    timeout: 15000
+- takeScreenshot: test-audio-found
+- tapOn: ".*PlaylistTest.*"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible: "1 songs? on this device.*"
+    timeout: 20000
+- takeScreenshot: audio-imported
+- launchApp
+- assertVisible: "1 songs? on this device.*"
+- takeScreenshot: storage-verified
