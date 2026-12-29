@@ -1,0 +1,6 @@
+appId: com.yelaziry10.playlistmanager
+---
+- launchApp
+- assertVisible: "Your Library"
+- tapOn: ".*Import music.*"
+- takeScreenshot: import-picker
