@@ -55,7 +55,7 @@ workflows:
           bash /tmp/maestro-install.sh
           export PATH="$PATH:$HOME/.maestro/bin"
 
-          say -o /tmp/PlaylistTest.aiff "This is an audio playback test for Playlist Manager."
+          say -r 120 -o /tmp/PlaylistTest.aiff "Playlist Manager playback test. This recording is designed to verify that audio playback progresses correctly, that the timer updates, and that the application remains responsive throughout playback. We are testing the music player inside the iPhone simulator."
           afconvert -f m4af -d aac /tmp/PlaylistTest.aiff /tmp/PlaylistTest.m4a
 
           xcrun simctl launch "iPhone 17" com.apple.DocumentsApp
