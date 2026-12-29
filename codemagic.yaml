@@ -66,9 +66,10 @@ workflows:
           test -n "$FILES"
           mkdir -p "$FILES/File Provider Storage"
           rsync /tmp/PlaylistTest.m4a "$FILES/File Provider Storage/"
-
+          system_profiler SPAudioDataType > screenshots/audio-devices.txt
           maestro --platform=ios test --test-output-dir=screenshots/maestro .maestro/ios-smoke.yaml
     artifacts:
       - screenshots/playlist-manager.png
       - screenshots/simulator.log
       - screenshots/maestro/**/*
+      - screenshots/audio-devices.txt
