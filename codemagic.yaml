@@ -48,7 +48,14 @@ workflows:
           xcrun simctl spawn "iPhone 17" log show --last 2m --info --style compact --predicate 'process == "App" OR process CONTAINS "WebKit"' > screenshots/simulator.log
          
           
-
+      - name: Run automated iOS tests
+        script: |
+          set -e
+          curl -fsSL https://get.maestro.mobile.dev -o /tmp/maestro-install.sh
+          bash /tmp/maestro-install.sh
+          export PATH="$PATH:$HOME/.maestro/bin"
+          maestro --platform=ios test --test-output-dir=screenshots/maestro .maestro/ios-smoke.yaml
     artifacts:
       - screenshots/playlist-manager.png
       - screenshots/simulator.log
+      - screenshots/maestro/**/*
