@@ -54,6 +54,19 @@ workflows:
           curl -fsSL https://get.maestro.mobile.dev -o /tmp/maestro-install.sh
           bash /tmp/maestro-install.sh
           export PATH="$PATH:$HOME/.maestro/bin"
+
+          say -o /tmp/PlaylistTest.aiff "This is an audio playback test for Playlist Manager."
+          afconvert -f m4af -d aac /tmp/PlaylistTest.aiff /tmp/PlaylistTest.m4a
+
+          xcrun simctl launch "iPhone 17" com.apple.DocumentsApp
+          sleep 2
+
+          FILES=$(xcrun simctl get_app_container "iPhone 17" com.apple.DocumentsApp groups | awk '$1=="group.com.apple.FileProvider.LocalStorage" {print $2}')
+
+          test -n "$FILES"
+          mkdir -p "$FILES/File Provider Storage"
+          rsync /tmp/PlaylistTest.m4a "$FILES/File Provider Storage/"
+
           maestro --platform=ios test --test-output-dir=screenshots/maestro .maestro/ios-smoke.yaml
     artifacts:
       - screenshots/playlist-manager.png
