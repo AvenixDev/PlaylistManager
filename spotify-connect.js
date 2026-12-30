@@ -68,16 +68,21 @@ async function authorize(env = root) {
     const authUrl = AUTH + '?' + params;
 
     if (native) {
-        const browser = env.Capacitor?.Plugins?.Browser;
+    const launcher = env.Capacitor?.Plugins?.AppLauncher;
 
-        if (!browser) {
-            throw Error('Capacitor Browser plugin unavailable.');
-        }
-
-        await browser.open({ url: authUrl });
-    } else {
-        env.location.assign(authUrl);
+    if (!launcher) {
+        throw Error('App Launcher plugin unavailable.');
     }
+
+    const result = await launcher.openUrl({
+        url: authUrl
+    });
+
+    if (!result.completed) {
+        throw Error('Unable to open Spotify authorization.');
+    }
+} else {
+    env.location.assign(authUrl);
 }
 function takeCallback(env = root, callbackUrl = null) {
     const native = isIOS(env);
