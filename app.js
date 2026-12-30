@@ -820,6 +820,13 @@ $('connectSpotify').onclick = async () => {
 
     try {
         await sp.authorize(window);
+
+if (window.Capacitor?.getPlatform?.() === 'ios' &&
+    !spotifyReceiving) {
+    spotifyWaiting = false;
+    lock(false);
+    message('Complete Spotify authorization in your browser.');
+}
     } catch (e) {
         spotifyWaiting = false;
         message(e.message || String(e));
@@ -863,13 +870,7 @@ async function restoreSpotifyCallback(callbackUrl = null) {
     spotifyWaiting = false;
 
     try {
-        if (callbackUrl) {
-            try {
-                await window.Capacitor.Plugins.Browser.close();
-            } catch (e) {
-                console.warn(e);
-            }
-        }
+        
 
         // Clear previously cached OAuth callbacks.
         if ('caches' in window) (async () => {
@@ -969,17 +970,5 @@ if (window.Capacitor?.getPlatform?.() === 'ios') {
         restoreSpotifyCallback(event.url);
     }).catch(console.warn);
 
-    plugins.Browser.addListener('browserFinished', () => {
-        if (spotifyWaiting) {
-            spotifyWaiting = false;
-            lock(false);
-            message('Spotify authorization closed. You can connect again.');
-        }
-    }).catch(console.warn);
-
-} else {
-    restoreSpotifyCallback();
-}
-
-})();
+    
 
