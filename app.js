@@ -11,9 +11,10 @@ req.onsuccess=async()=>{db=req.result;try{await refresh();await upgrade();resolv
 function store(action){return new Promise((resolve,reject)=>{const t=db.transaction('songs','readwrite');t.oncomplete=resolve;t.onabort=t.onerror=()=>reject(t.error||new Error('Write failed'));action(t.objectStore('songs'))})}
 const save=s=>store(o=>o.put(s));
 function refresh(){return new Promise((resolve,reject)=>{const r=db.transaction('songs').objectStore('songs').getAll();r.onerror=()=>reject(r.error);r.onsuccess=()=>{songs=r.result;render();status(`${songs.length} songs on this device · v0.6.0`);resolve()}})}
+let mediaArtworkUrl = null;
 function audioBlob(s){
  let type = s.type || 'audio/mpeg';
- let mediaArtworkUrl = null;
+ 
 
 if (s.type === 'audio/x-m4a') {
     type = 'audio/mp4';
@@ -461,35 +462,67 @@ if($('artwork'))$('artwork').onclick=async()=>{
 $('search').oninput=render;$('import').onclick=()=>{if(db&&!busy)$('files').click()};
 $('files').onchange=async()=>{if(!db||busy)return;busy=true;$('import').disabled=true;try{for(const f of Array.from($('files').files)){status('Reading '+f.name);const buffer=await f.arrayBuffer();if(!buffer.byteLength)throw new Error('Empty file');await save({id:crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random(),name:f.name.replace(/\.[^.]+$/,''),buffer,type:f.type||'audio/mpeg',...tags(buffer),metadataVersion:1})}await refresh()}catch(e){await refresh().catch(()=>{});status('Import error: '+err(e))}finally{busy=false;$('import').disabled=false;$('files').value=''}};
 function load(s) {
+    if (!s) return;
+
     try {
-    if ('mediaSession' in navigator &&
-        typeof MediaMetadata !== 'undefined') {
+        a.pause();
 
-        const source = coverSources(s, true)[0];
+        if (url) URL.revokeObjectURL(url);
 
-        if (mediaArtworkUrl) {
-            URL.revokeObjectURL(mediaArtworkUrl);
-            mediaArtworkUrl = null;
+        const blob = audioBlob(s);
+
+        a.dataset.blobType = blob.type;
+        a.dataset.blobSize = blob.size;
+
+        url = URL.createObjectURL(blob);
+
+        current = s.id;
+        a.src = url;
+
+        a.play().catch(e =>
+            status('Playback error: ' + err(e))
+        );
+
+        try {
+            now(s);
+            syncHeart();
+        } catch (e) {
+            console.warn(e);
         }
 
-        if (source instanceof Blob) {
-            mediaArtworkUrl = URL.createObjectURL(source);
+        try {
+            if ('mediaSession' in navigator &&
+                typeof MediaMetadata !== 'undefined') {
+
+                const source = coverSources(s, true)[0];
+
+                if (mediaArtworkUrl) {
+                    URL.revokeObjectURL(mediaArtworkUrl);
+                    mediaArtworkUrl = null;
+                }
+
+                if (source instanceof Blob) {
+                    mediaArtworkUrl = URL.createObjectURL(source);
+                }
+
+                const artworkSrc = mediaArtworkUrl || source;
+
+                navigator.mediaSession.metadata = new MediaMetadata({
+                    title: s.name,
+                    artist: s.artist || '',
+                    album: s.album || '',
+                    artwork: artworkSrc ? [
+                        { src: artworkSrc }
+                    ] : []
+                });
+            }
+        } catch (e) {
+            console.warn(e);
         }
 
-        const artworkSrc = mediaArtworkUrl || source;
-
-        navigator.mediaSession.metadata = new MediaMetadata({
-            title: s.name,
-            artist: s.artist || '',
-            album: s.album || '',
-            artwork: artworkSrc ? [
-                { src: artworkSrc }
-            ] : []
-        });
+    } catch (e) {
+        status(err(e));
     }
-} catch (e) {
-    console.warn(e);
-}
 }
 function step(n){const pool=queue?queue.map(id=>songs.find(s=>s.id===id)).filter(Boolean):scope();if(!pool.length)return;let i=pool.findIndex(s=>s.id===current);if(shuffle&&pool.length>1){let j;do{j=Math.floor(Math.random()*pool.length)}while(j===i);i=j}else i=i<0?0:(i+n+pool.length)%pool.length;load(pool[i])}
 $('play').onclick=()=>current?(a.paused?a.play().catch(()=>status('Playback unavailable')):a.pause()):(queue=scope().map(s=>s.id),load(scope()[0]));$('next').onclick=()=>step(1);$('prev').onclick=()=>step(-1);$('shuffle').onclick=()=>{$('shuffle').classList.toggle('active',shuffle=!shuffle)};$('repeat').onclick=()=>{$('repeat').classList.toggle('active',repeat=!repeat);a.loop=repeat};a.onended=()=>step(1);a.onplay=()=>$('play').textContent='Ⅱ';a.onpause=()=>$('play').textContent='▶';a.onerror=()=>status('Audio playback failed: '+(a.error?.message||a.error?.code||'unknown'));const fmt=t=>Number.isFinite(t)?Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0'):'0:00';a.ontimeupdate=a.onloadedmetadata=()=>{$('seek').value=a.duration?100*a.currentTime/a.duration:0;$('time').textContent=fmt(a.currentTime)+' / '+fmt(a.duration)};$('seek').oninput=()=>{if(Number.isFinite(a.duration))a.currentTime=a.duration*$('seek').value/100};if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(console.warn);
