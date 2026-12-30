@@ -3,6 +3,8 @@
 'use strict';
 const CLIENT_ID='6624874cf150472aa96df2798351ff16';
 const REDIRECT_URI='https://playlistmanager-web.onrender.com/';
+ const IOS_REDIRECT_URI =
+    'com.yelaziry10.playlistmanager://spotify-callback';
 const PENDING_KEY='pm-spotify-pkce-v1';
 const SCOPE='user-library-read';
 const MAX_AGE=20*60*1000, MAX_ENTRIES=30000;
@@ -11,31 +13,153 @@ const LIKED='https://api.spotify.com/v1/me/tracks?limit=50';
 const ID=/^[A-Za-z0-9]{22}$/;
 function base64url(bytes){return btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
 function random(crypto,n){return base64url(crypto.getRandomValues(new Uint8Array(n)))}
-async function authorize(env=root){
- if(!env.crypto?.subtle)throw Error('Open the HTTPS website in Safari or Chrome to connect Spotify.');
- if(env.location.origin!==new URL(REDIRECT_URI).origin)throw Error('Connect Spotify is configured for '+REDIRECT_URI+'. Open that website to sign in.');
- const verifier=random(env.crypto,64),state=random(env.crypto,32);
- const challenge=base64url(new Uint8Array(await env.crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))));
- try{env.sessionStorage.setItem(PENDING_KEY,JSON.stringify({verifier,state,created:Date.now()}))}catch{throw Error('Your browser blocked temporary session storage. Open the site in a regular browser tab.')}
- const params=new URLSearchParams({client_id:CLIENT_ID,response_type:'code',redirect_uri:REDIRECT_URI,scope:SCOPE,state,code_challenge_method:'S256',code_challenge:challenge});
- env.location.assign(AUTH+'?'+params);
+ function isIOS(env = root) {
+    return env.Capacitor?.getPlatform?.() === 'ios';
 }
-function takeCallback(env=root){
- const u=new URL(env.location.href);
- if(!u.searchParams.has('code')&&!u.searchParams.has('error'))return null;
- const code=u.searchParams.get('code'),state=u.searchParams.get('state'),error=u.searchParams.get('error');
- const validLocation=u.origin===new URL(REDIRECT_URI).origin&&u.pathname===new URL(REDIRECT_URI).pathname;
- for(const k of ['code','state','error','error_description'])u.searchParams.delete(k);
- // Never retain the authorization code in the current URL or application state.
- env.history.replaceState(null,'',u.pathname+u.search+u.hash);
- let pending;
- try{pending=JSON.parse(env.sessionStorage.getItem(PENDING_KEY)||'null');env.sessionStorage.removeItem(PENDING_KEY)}catch{}
- if(!validLocation||!pending||!state||pending.state!==state||typeof pending.created!=='number'||Date.now()-pending.created>MAX_AGE||pending.created>Date.now()||!/^[-_A-Za-z0-9]{43,128}$/.test(pending.verifier||'')){
-  return {error:'The Spotify sign-in session expired or opened in a different browser. Open Playlist Manager in Safari/Chrome (not the installed home-screen app), then connect again in the same tab.'};
- }
- if(error)return {error:error==='access_denied'?'Spotify access was declined. No data was imported.':'Spotify did not complete authorization. Try connecting again.'};
- if(!code)return {error:'No authorization code was returned. Try connecting again.'};
- return {code,verifier:pending.verifier};
+async function authorize(env = root) {
+    const native = isIOS(env);
+    const redirectUri = native ? IOS_REDIRECT_URI : REDIRECT_URI;
+
+    if (!env.crypto?.subtle) {
+        throw Error('Secure authentication is unavailable.');
+    }
+
+    if (!native &&
+        env.location.origin !== new URL(REDIRECT_URI).origin) {
+        throw Error('Open the configured website to sign in.');
+    }
+
+    const verifier = random(env.crypto, 64);
+    const state = random(env.crypto, 32);
+
+    const challenge = base64url(
+        new Uint8Array(
+            await env.crypto.subtle.digest(
+                'SHA-256',
+                new TextEncoder().encode(verifier)
+            )
+        )
+    );
+
+    try {
+        env.sessionStorage.setItem(
+            PENDING_KEY,
+            JSON.stringify({
+                verifier,
+                state,
+                redirectUri,
+                created: Date.now()
+            })
+        );
+    } catch {
+        throw Error('Temporary session storage is unavailable.');
+    }
+
+    const params = new URLSearchParams({
+        client_id: CLIENT_ID,
+        response_type: 'code',
+        redirect_uri: redirectUri,
+        scope: SCOPE,
+        state,
+        code_challenge_method: 'S256',
+        code_challenge: challenge
+    });
+
+    const authUrl = AUTH + '?' + params;
+
+    if (native) {
+        const browser = env.Capacitor?.Plugins?.Browser;
+
+        if (!browser) {
+            throw Error('Capacitor Browser plugin unavailable.');
+        }
+
+        await browser.open({ url: authUrl });
+    } else {
+        env.location.assign(authUrl);
+    }
+}
+function takeCallback(env = root, callbackUrl = null) {
+    const native = isIOS(env);
+
+    if (native && !callbackUrl) return null;
+    if (!native && callbackUrl) return null;
+
+    const u = new URL(callbackUrl || env.location.href);
+
+    const redirectUri = native ? IOS_REDIRECT_URI : REDIRECT_URI;
+    const expected = new URL(redirectUri);
+
+    const validLocation =
+        u.protocol === expected.protocol &&
+        u.host === expected.host &&
+        u.pathname === expected.pathname &&
+        !u.username && !u.password;
+
+    if (!validLocation) return null;
+
+    if (!u.searchParams.has('code') &&
+        !u.searchParams.has('error')) return null;
+
+    const code = u.searchParams.get('code');
+    const state = u.searchParams.get('state');
+    const error = u.searchParams.get('error');
+
+    if (!native) {
+        for (const k of [
+            'code', 'state', 'error', 'error_description'
+        ]) {
+            u.searchParams.delete(k);
+        }
+
+        env.history.replaceState(
+            null, '', u.pathname + u.search + u.hash
+        );
+    }
+
+    let pending;
+
+    try {
+        pending = JSON.parse(
+            env.sessionStorage.getItem(PENDING_KEY) || 'null'
+        );
+    } catch {}
+
+    if (!pending ||
+        !state ||
+        pending.state !== state ||
+        (pending.redirectUri || REDIRECT_URI) !== redirectUri ||
+        typeof pending.created !== 'number' ||
+        Date.now() - pending.created > MAX_AGE ||
+        pending.created > Date.now() ||
+        !/^[-_A-Za-z0-9]{43,128}$/.test(pending.verifier || '')) {
+
+        return {
+            error: 'Spotify sign-in session expired or is invalid. Connect again.'
+        };
+    }
+
+    try {
+        env.sessionStorage.removeItem(PENDING_KEY);
+    } catch {}
+
+    if (error) {
+        return {
+            error: error === 'access_denied'
+                ? 'Spotify access was declined.'
+                : 'Spotify authorization failed.'
+        };
+    }
+
+    if (!code) {
+        return { error: 'No authorization code returned.' };
+    }
+
+    return {
+        code,
+        verifier: pending.verifier,
+        redirectUri
+    };
 }
 async function request(fetcher,url,options){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),25000);
@@ -44,7 +168,7 @@ async function request(fetcher,url,options){
  }catch(e){throw Error(e?.name==='AbortError'?'Spotify request timed out. Try again.':'Could not reach Spotify. Check your internet connection and try again.')}finally{clearTimeout(timer)}
 }
 async function exchange(callback,fetcher){
- const body=new URLSearchParams({client_id:CLIENT_ID,grant_type:'authorization_code',code:callback.code,redirect_uri:REDIRECT_URI,code_verifier:callback.verifier});
+ const body=new URLSearchParams({client_id:CLIENT_ID,grant_type:'authorization_code',code:callback.code,redirect_uri: callback.redirectUri || REDIRECT_URI,code_verifier:callback.verifier});
  const response=await request(fetcher,TOKEN,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body});
  if(!response.ok)throw Error(response.status===400?'Spotify rejected the authorization code. Verify the dashboard Redirect URI, then connect again.':'Spotify token exchange failed ('+response.status+'). Connect again.');
  const data=await response.json();
