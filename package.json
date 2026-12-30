@@ -20,6 +20,8 @@
   },
   "homepage": "https://github.com/yelaziry10-projects/PlaylistManager#readme",
   "dependencies": {
+    "@capacitor/app": "^8.1.3",
+    "@capacitor/browser": "^8.0.6",
     "@capacitor/core": "^8.7.2",
     "@capacitor/ios": "^8.7.2"
   },
