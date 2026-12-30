@@ -797,13 +797,35 @@ if($('nowLike'))$('nowLike').onclick=()=>like(songs.find(s=>s.id===current));
   }finally{busy=false;lock(false)}
  };
 
- $('connectSpotify').onclick=async()=>{
-  if(!sp||busy||working||!db)return;
-  if(!navigator.onLine){message('Connect to the internet first.');return}
-  if(!confirm('Allow a one-time, read-only Spotify Liked Songs import? This will open Spotify to authorize access. The app will not upload your audio files or change your Spotify account.'))return;
-  lock(true);message('Opening Spotify authorization…');
-  try{await sp.authorize(window)}catch(e){message(e.message||String(e));lock(false)}
- };
+ let spotifyWaiting = false;
+let spotifyReceiving = false;
+
+$('connectSpotify').onclick = async () => {
+    if (!sp || busy || working || !db) return;
+
+    if (!navigator.onLine) {
+        message('Connect to the internet first.');
+        return;
+    }
+
+    if (!confirm('Allow a one-time, read-only Spotify Liked Songs import?')) {
+        return;
+    }
+
+    spotifyWaiting =
+        window.Capacitor?.getPlatform?.() === 'ios';
+
+    lock(true);
+    message('Opening Spotify authorization…');
+
+    try {
+        await sp.authorize(window);
+    } catch (e) {
+        spotifyWaiting = false;
+        message(e.message || String(e));
+        lock(false);
+    }
+};
  $('removeSpotifyData').onclick=async()=>{
   if(working||busy||!db)return;
   if(!confirm('Remove the saved Spotify preview, tracked metadata and source links transferred to local songs, and favorites added by tracked Spotify imports? Original audio, pre-existing likes, and later manual metadata edits will stay.'))return;
@@ -821,30 +843,143 @@ if($('nowLike'))$('nowLike').onclick=()=>like(songs.find(s=>s.id===current));
   }catch(e){await refresh().catch(()=>{});message('Could not finish removing Spotify data: '+err(e))}
   finally{busy=false;lock(false)}
  };
- async function restoreSpotifyCallback(){
-  if(!sp)return;
-  let callback;
-  try{callback=sp.takeCallback(window)}catch{callback={error:'Unable to restore Spotify sign-in. Open the website in a normal browser tab and try again.'}}
-  if(!callback)return;
-  // Remove any OAuth callback that an older release's service worker may have cached.
-  if('caches' in window)(async()=>{try{for(const name of await caches.keys()){if(!name.startsWith('playlistmanager'))continue;const c=await caches.open(name);for(const req of await c.keys()){const u=new URL(req.url);if(['code','state','error','error_description'].some(k=>u.searchParams.has(k)))await c.delete(req)}}}catch{}})();
-  source.value='Spotify';draft=null;notices=[];page=0;$('importTrackSearch').value='';closeManual();help();update();
-  dialog.showModal();lock(true);
-  try{
-   if(callback.error)throw Error(callback.error);
-   message('Connecting to Spotify…');
-   const data=await sp.readLiked(callback,p=>{
-    message(p.retryAfter?'Spotify is rate limiting requests. Retrying in '+p.retryAfter+' seconds…':'Reading Liked Songs: '+p.scanned+(p.total!==null?' / '+p.total:'')+'…');
-   });
-   if(!await libraryReady)throw Error('Your local library could not be loaded. Refresh and reconnect.');
-   if(!data.items.length){message('No importable Liked Songs were returned by Spotify.');return}
-   const parsed=li.parseText(JSON.stringify({playlistmanagerSpotifyTransfer:1,items:data.items}),'Spotify','SpotifyLikedSongs.json');
-   draft=inheritOverrides(li.combine([parsed]));
-   $('importFilter').value='all';$('importFavorites').value='marked';$('importReplace').checked=false;
-   if(data.skipped)notices.push(data.skipped+' unavailable or local-only Spotify entries were skipped.');
-   update();message('Spotify authorization complete. Review matches and apply, or export this list to use in the installed app. Access token discarded.');
-  }catch(e){draft=null;update();message(e.message||String(e))}finally{lock(false)}
- }
- help();
- restoreSpotifyCallback();
+
+async function restoreSpotifyCallback(callbackUrl = null) {
+    if (!sp || spotifyReceiving) return;
+
+    let callback;
+
+    try {
+        callback = sp.takeCallback(window, callbackUrl);
+    } catch {
+        callback = {
+            error: 'Unable to restore Spotify sign-in.'
+        };
+    }
+
+    if (!callback) return;
+
+    spotifyReceiving = true;
+    spotifyWaiting = false;
+
+    try {
+        if (callbackUrl) {
+            try {
+                await window.Capacitor.Plugins.Browser.close();
+            } catch (e) {
+                console.warn(e);
+            }
+        }
+
+        // Clear previously cached OAuth callbacks.
+        if ('caches' in window) (async () => {
+            try {
+                for (const name of await caches.keys()) {
+                    if (!name.startsWith('playlistmanager')) continue;
+
+                    const c = await caches.open(name);
+
+                    for (const req of await c.keys()) {
+                        const u = new URL(req.url);
+
+                        if (['code', 'state', 'error', 'error_description']
+                            .some(k => u.searchParams.has(k))) {
+                            await c.delete(req);
+                        }
+                    }
+                }
+            } catch {}
+        })();
+
+        source.value = 'Spotify';
+        draft = null;
+        notices = [];
+        page = 0;
+
+        $('importTrackSearch').value = '';
+
+        closeManual();
+        help();
+        update();
+
+        if (!dialog.open) dialog.showModal();
+
+        lock(true);
+
+        if (callback.error) throw Error(callback.error);
+
+        message('Connecting to Spotify…');
+
+        const data = await sp.readLiked(callback, p => {
+            message(p.retryAfter
+                ? 'Spotify is rate limiting requests. Retrying in '
+                    + p.retryAfter + ' seconds…'
+                : 'Reading Liked Songs: ' + p.scanned
+                    + (p.total !== null ? ' / ' + p.total : '') + '…'
+            );
+        });
+
+        if (!await libraryReady) {
+            throw Error('Your local library could not be loaded.');
+        }
+
+        if (!data.items.length) {
+            message('No importable Liked Songs were returned.');
+            return;
+        }
+
+        const parsed = li.parseText(
+            JSON.stringify({
+                playlistmanagerSpotifyTransfer: 1,
+                items: data.items
+            }),
+            'Spotify',
+            'SpotifyLikedSongs.json'
+        );
+
+        draft = inheritOverrides(li.combine([parsed]));
+
+        $('importFilter').value = 'all';
+        $('importFavorites').value = 'marked';
+        $('importReplace').checked = false;
+
+        if (data.skipped) {
+            notices.push(data.skipped + ' unavailable Spotify entries skipped.');
+        }
+
+        update();
+        message('Spotify authorization complete. Review your matches.');
+
+    } catch (e) {
+        draft = null;
+        update();
+        message(e.message || String(e));
+    } finally {
+        spotifyReceiving = false;
+        lock(false);
+    }
+}
+
+help();
+
+if (window.Capacitor?.getPlatform?.() === 'ios') {
+    const plugins = window.Capacitor.Plugins;
+
+    plugins.App.addListener('appUrlOpen', event => {
+        restoreSpotifyCallback(event.url);
+    }).catch(console.warn);
+
+    plugins.Browser.addListener('browserFinished', () => {
+        if (spotifyWaiting) {
+            spotifyWaiting = false;
+            lock(false);
+            message('Spotify authorization closed. You can connect again.');
+        }
+    }).catch(console.warn);
+
+} else {
+    restoreSpotifyCallback();
+}
+
 })();
+
