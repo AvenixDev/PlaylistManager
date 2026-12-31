@@ -3,7 +3,9 @@
 'use strict';
 const CLIENT_ID='6624874cf150472aa96df2798351ff16';
 const REDIRECT_URI='https://playlistmanager-web.onrender.com/';
- const IOS_REDIRECT_URI =
+const IOS_REDIRECT_URI =
+    'https://playlistmanager-web.onrender.com/ios-spotify-callback.html';
+const IOS_CALLBACK_URI =
     'com.yelaziry10.playlistmanager://spotify-callback';
 const PENDING_KEY='pm-spotify-pkce-v1';
 const SCOPE='user-library-read';
@@ -67,16 +69,26 @@ async function authorize(env = root) {
 
     const authUrl = AUTH + '?' + params;
 
-    if (native) {
-        const browser = env.Capacitor?.Plugins?.Browser;
+    try {
+        if (native) {
+            const launcher = env.Capacitor?.Plugins?.AppLauncher;
 
-        if (!browser) {
-            throw Error('Capacitor Browser plugin unavailable.');
+            if (!launcher?.openUrl) {
+                throw Error('App Launcher plugin unavailable. Install and sync @capacitor/app-launcher.');
+            }
+
+            const result = await launcher.openUrl({ url: authUrl });
+
+            if (!result?.completed) {
+                throw Error('Unable to open Spotify authorization.');
+            }
+        } else {
+            env.location.assign(authUrl);
         }
-
-        await browser.open({ url: authUrl });
-    } else {
-        env.location.assign(authUrl);
+    } catch (e) {
+        // Do not retain a pending PKCE session if the browser failed to open.
+        try { env.sessionStorage.removeItem(PENDING_KEY); } catch {}
+        throw e;
     }
 }
 function takeCallback(env = root, callbackUrl = null) {
@@ -88,7 +100,8 @@ function takeCallback(env = root, callbackUrl = null) {
     const u = new URL(callbackUrl || env.location.href);
 
     const redirectUri = native ? IOS_REDIRECT_URI : REDIRECT_URI;
-    const expected = new URL(redirectUri);
+    // The OAuth redirect and the native deep link are different destinations.
+    const expected = new URL(native ? IOS_CALLBACK_URI : redirectUri);
 
     const validLocation =
         u.protocol === expected.protocol &&
