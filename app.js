@@ -490,14 +490,23 @@ if($('nowLike'))$('nowLike').onclick=()=>like(songs.find(s=>s.id===current));
  };
  function help(){
   const [copy,href,label]=links[source.value];
-  $('spotifyDirect').hidden=source.value!=='Spotify';
+  $('spotifyDirect').hidden =
+    source.value !== 'Spotify';
+
+$('youtubeDirect').hidden =
+    source.value !== 'YouTube Music';
   const anchor=document.createElement('a');anchor.href=href;anchor.target='_blank';anchor.rel='noopener noreferrer';anchor.textContent=label;
   $('importHelp').replaceChildren(document.createTextNode(copy+' '),anchor,document.createTextNode(' · CSV/TSV with song titles and artists also accepted.'));
-  file.accept=source.value==='Spotify'?'.json,.csv,.tsv,.txt':source.value==='Apple Music'?'.xml,.csv,.tsv,.txt':'.csv,.tsv,.txt';
+  file.accept =
+    source.value === 'Spotify'
+        ? '.json,.csv,.tsv,.txt'
+        : source.value === 'Apple Music'
+            ? '.xml,.csv,.tsv,.txt,.zip'
+            : '.csv,.tsv,.txt,.zip';
  }
  function message(extra=''){msg.textContent=[...notices,extra].filter(Boolean).join('\n')}
  function lock(on){
-  working=on;for(const id of ['importSource','importData','closeImport','importReplace','importFavorites','importPlaylists','importForget','importFilter','importRemember','connectSpotify','removeSpotifyData','spotifyExport','importTrackSearch','manualSearch','manualReplace','manualAll','manualClose','manualReset','manualSkip'])$(id).disabled=on;
+  working=on;for(const id of ['importSource','importData','closeImport','importReplace','importFavorites','importPlaylists','importForget','importFilter','importRemember','connectSpotify','connectYouTube','removeSpotifyData','spotifyExport','importTrackSearch','manualSearch','manualReplace','manualAll','manualClose','manualReset','manualSkip'])$(id).disabled=on;
   $('importApply').disabled=on||!matches.some(m=>m.song);
   $('importDownload').disabled=on||!matches.some(m=>!m.song);
   if(on){$('importPrev').disabled=true;$('importNext').disabled=true;$('manualPrev').disabled=true;$('manualNext').disabled=true}else {rows();if(manualTrack)showManualChoices()}
@@ -640,9 +649,17 @@ if($('nowLike'))$('nowLike').onclick=()=>like(songs.find(s=>s.id===current));
   try{
    const parts=[];
    if(files.length>50)throw Error('Choose at most 50 files at a time.');
-   for(const f of files){
-    try{parts.push(await li.readFile(f,provider))}catch(e){notices.push(f.name+': '+(e.message||e))}
-   }
+   for (const f of files) {
+    try {
+        if (f.name.toLowerCase().endsWith('.zip')) {
+            parts.push(...await li.readArchive(f, provider));
+        } else {
+            parts.push(await li.readFile(f, provider));
+        }
+    } catch (e) {
+        notices.push(f.name + ': ' + (e.message || e));
+    }
+}
    if(!parts.length){message('No music data imported. Check the file type and try again.');return}
    draft=inheritOverrides(li.combine(parts));
    notices.push(...new Set(draft.warnings));
@@ -724,6 +741,7 @@ if($('nowLike'))$('nowLike').onclick=()=>like(songs.find(s=>s.id===current));
    message((metaSaved?'Song metadata was saved; playlists or preview may not have saved. ':'No metadata changes were committed. ')+err(e));
   }finally{busy=false;lock(false)}
  };
+ 
 
  $('connectSpotify').onclick=async()=>{
   if(!sp||busy||working||!db)return;
@@ -749,6 +767,89 @@ if($('nowLike'))$('nowLike').onclick=()=>like(songs.find(s=>s.id===current));
   }catch(e){await refresh().catch(()=>{});message('Could not finish removing Spotify data: '+err(e))}
   finally{busy=false;lock(false)}
  };
+ 
+  let youtubePending = false;
+
+$('connectYouTube').onclick = async () => {
+    if (busy || working || !db || youtubePending) return;
+
+    const button = $('connectYouTube');
+    youtubePending = true;
+    button.disabled = true;
+
+    let locked = false;
+    let timer;
+
+    message('Waiting for Google sign-in...');
+
+    try {
+        const token = await Promise.race([
+            window.YouTubeConnect.authorize(),
+
+            new Promise((_, reject) => {
+                timer = setTimeout(() => {
+                    reject(new Error('Google sign-in timed out. Try again.'));
+                }, 120000);
+            })
+        ]);
+
+        if (!dialog.open ||
+            source.value !== 'YouTube Music' ||
+            busy || working) return;
+
+        locked = true;
+        lock(true);
+
+        message('Reading liked music...');
+
+        const tracks = await window.YouTubeConnect.readLiked(token);
+
+        if (!await libraryReady) {
+            throw new Error('Local library could not be loaded.');
+        }
+
+        if (!tracks.length) {
+            message('No liked music-category videos found.');
+            return;
+        }
+
+        const parsed = {
+            tracks,
+            groups: [{
+                name: 'YouTube Liked Music',
+                kind: 'likes',
+                tracks
+            }],
+            warnings: []
+        };
+
+        draft = inheritOverrides(li.combine([parsed]));
+
+        page = 0;
+        $('importTrackSearch').value = '';
+        $('importFilter').value = 'all';
+        $('importFavorites').value = 'marked';
+        $('importReplace').checked = false;
+
+        closeManual();
+        update();
+
+        message('Found ' + tracks.length +
+            ' music entries. Review matches before applying.');
+
+    } catch (e) {
+        if (dialog.open && source.value === 'YouTube Music') {
+            message(e.message || String(e));
+        }
+    } finally {
+        clearTimeout(timer);
+        youtubePending = false;
+
+        if (locked) lock(false);
+
+        button.disabled = working;
+    }
+};
  async function restoreSpotifyCallback(){
   if(!sp)return;
   let callback;

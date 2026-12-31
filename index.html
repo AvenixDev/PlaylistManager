@@ -1441,12 +1441,42 @@
         <label for="importSource">Music service</label>
         <select id="importSource"><option>Spotify</option><option>Apple Music</option><option>YouTube Music</option></select>
         <section id="spotifyDirect">
-            <h3>Direct connection</h3>
-            <button id="connectSpotify">Connect Spotify</button>
-            <p class="help">Read Liked Songs once, then match them to your local audio. Personal-tier beta for approved test accounts. No Spotify password or streaming audio is stored.</p>
-            <p class="help">Use Safari or Chrome in a normal browser tab for sign-in. <a href="https://www.spotify.com/account/apps/" target="_blank" rel="noopener noreferrer">Manage Spotify permissions</a> · <a href="./spotify-privacy.html" target="_blank" rel="noopener noreferrer">Import privacy</a>.</p>
-            <button id="removeSpotifyData">Remove tracked Spotify import data</button>
-        </section>
+    <h3>Direct connection</h3>
+    <button id="connectSpotify">Connect Spotify</button>
+
+    <p class="help">
+        Read Liked Songs once, then match them to your local audio.
+        Personal-tier beta for approved test accounts.
+        No Spotify password or streaming audio is stored.
+    </p>
+
+    <p class="help">
+        Use Safari or Chrome in a normal browser tab for sign-in.
+        <a href="https://www.spotify.com/account/apps/"
+           target="_blank" rel="noopener noreferrer">
+            Manage Spotify permissions
+        </a>
+        ·
+        <a href="./spotify-privacy.html"
+           target="_blank" rel="noopener noreferrer">
+            Import privacy
+        </a>
+    </p>
+
+    <button id="removeSpotifyData">
+        Remove tracked Spotify import data
+    </button>
+</section>
+
+<section id="youtubeDirect" hidden>
+    <h3>Direct connection</h3>
+    <button id="connectYouTube" type="button">
+        Connect YouTube Music
+    </button>
+    <p class="help">
+        Connect your Google account to import liked music.
+    </p>
+</section>
         <p id="importHelp" class="help"></p>
         <label for="importData">Choose exported music data</label>
         <input id="importData" type="file" accept=".json,.xml,.csv,.tsv,.txt" multiple>
@@ -1500,6 +1530,8 @@
     <script src="artwork-tools.js?v=054"></script>
     <script src="youtube-config.js?v=054"></script>
     <script src="youtube-search.js?v=054"></script>
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="youtube-connect.js"></script>
     <script src="app.js?v=054"></script>
     <script>
         (()=>{
