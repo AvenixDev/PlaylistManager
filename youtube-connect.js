@@ -39,6 +39,52 @@ function authorize() {
         client.requestAccessToken();
     });
 }
+async function readLiked(token) {
+    const tracks = [];
+    let pageToken = '';
 
-root.YouTubeConnect = { authorize };
+    do {
+        const params = new URLSearchParams({
+            part: 'snippet',
+            myRating: 'like',
+            maxResults: '50'
+        });
+
+        if (pageToken) {
+            params.set('pageToken', pageToken);
+        }
+
+        const response = await fetch(
+            'https://www.googleapis.com/youtube/v3/videos?' + params,
+            {
+                headers: {
+                    Authorization: 'Bearer ' + token
+                },
+                cache: 'no-store'
+            }
+        );
+
+        if (!response.ok) {
+            throw new Error('YouTube request failed: ' + response.status);
+        }
+
+        const data = await response.json();
+
+        for (const item of data.items) {
+            if (item.snippet.categoryId !== '10') continue;
+
+            tracks.push({
+                title: item.snippet.title,
+                channel: item.snippet.channelTitle,
+                videoId: item.id
+            });
+        }
+
+        pageToken = data.nextPageToken || '';
+
+    } while (pageToken);
+
+    return tracks;
+}
+root.YouTubeConnect = { authorize, readLiked };
 })(window);
