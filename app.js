@@ -563,6 +563,9 @@ if($('nowLike'))$('nowLike').onclick=()=>like(songs.find(s=>s.id===current));
  function help(){
   const [copy,href,label]=links[source.value];
   $('spotifyDirect').hidden=source.value!=='Spotify';
+  $('connectAppleMusic').hidden =
+    source.value !== 'Apple Music' ||
+    window.Capacitor?.getPlatform?.() !== 'ios';
   const anchor=document.createElement('a');anchor.href=href;anchor.target='_blank';anchor.rel='noopener noreferrer';anchor.textContent=label;
   $('importHelp').replaceChildren(document.createTextNode(copy+' '),anchor,document.createTextNode(' · CSV/TSV with song titles and artists also accepted.'));
   file.accept=source.value==='Spotify'?'.json,.csv,.tsv,.txt':source.value==='Apple Music'?'.xml,.csv,.tsv,.txt':'.csv,.tsv,.txt';
@@ -799,7 +802,24 @@ if($('nowLike'))$('nowLike').onclick=()=>like(songs.find(s=>s.id===current));
 
  let spotifyWaiting = false;
 let spotifyReceiving = false;
+$('connectAppleMusic').onclick = async () => {
+    if (working || busy || !db) return;
 
+    try {
+        const plugin = window.Capacitor?.Plugins?.AppleLibrary;
+
+        if (!plugin) {
+            throw new Error('Apple Library plugin unavailable');
+        }
+
+        const result = await plugin.inspectLibrary();
+
+        message(`Apple Music access granted.
+        ${result.count} songs found.`);
+    } catch (e) {
+        message(e.message || String(e));
+    }
+};
 $('connectSpotify').onclick = async () => {
     if (!sp || busy || working || !db) return;
 
