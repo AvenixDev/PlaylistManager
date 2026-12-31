@@ -1470,11 +1470,37 @@
 
 <section id="youtubeDirect" hidden>
     <h3>Direct connection</h3>
+
+    <p class="help">
+        Import liked music metadata using read-only access.
+        No audio is downloaded.
+    </p>
+
+    <label>
+        <input type="checkbox" id="youtubeConsent">
+        I agree to the
+        <a href="./privacy.html" target="_blank" rel="noopener noreferrer">
+            Privacy Policy
+        </a>
+        and
+        <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">
+            YouTube Terms
+        </a>.
+    </label>
+
     <button id="connectYouTube" type="button">
         Connect YouTube Music
     </button>
+
+    <button id="removeYouTubeData" type="button">
+        Remove YouTube import data
+    </button>
+
     <p class="help">
-        Connect your Google account to import liked music.
+        <a href="https://security.google.com/settings/security/permissions"
+           target="_blank" rel="noopener noreferrer">
+            Manage Google permissions
+        </a>
     </p>
 </section>
         <p id="importHelp" class="help"></p>

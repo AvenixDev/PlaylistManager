@@ -385,6 +385,77 @@ function removeSpotifyTransfer(song){
  return next;
 }
 // Exact source identifiers are stored only when the user applies an import.
+function recordYouTubeTransfer(old, next, t, fetchedAt) {
+    const maxAge = 30 * 24 * 60 * 60 * 1000;
+
+    if (!/^[A-Za-z0-9_-]{11}$/.test(t.id || '')) {
+        throw Error('Invalid YouTube video ID.');
+    }
+
+    if (!Number.isSafeInteger(fetchedAt) ||
+        fetchedAt <= 0 ||
+        fetchedAt > Date.now()) {
+        throw Error('Invalid YouTube import date.');
+    }
+
+    const previous = old.youtubeTransfer;
+
+    const expiresAt = Math.min(
+        previous?.expiresAt ?? Infinity,
+        fetchedAt + maxAge
+    );
+
+    if (!Number.isFinite(expiresAt) ||
+        Date.now() >= expiresAt) {
+        throw Error('YouTube import expired. Reconnect before applying.');
+    }
+
+    next = { ...next, youtubeMusicId: t.id };
+
+    const fields = { ...(previous?.fields || {}) };
+
+    for (const f of ['name', 'artist', 'album', 'youtubeMusicId']) {
+        if (old[f] === next[f]) continue;
+
+        const prior = fields[f];
+
+        fields[f] = {
+            before: prior && old[f] === prior.applied
+                ? prior.before
+                : old[f],
+            applied: next[f]
+        };
+    }
+
+    return {
+        ...next,
+        youtubeTransfer: { expiresAt, fields }
+    };
+}
+
+function removeYouTubeTransfer(song) {
+    const transfer = song.youtubeTransfer;
+
+    if (!transfer) return song;
+
+    const next = { ...song };
+
+    for (const f of ['name', 'artist', 'album', 'youtubeMusicId']) {
+        const entry = transfer.fields?.[f];
+
+        if (entry && next[f] === entry.applied) {
+            if (entry.before === undefined) {
+                delete next[f];
+            } else {
+                next[f] = entry.before;
+            }
+        }
+    }
+
+    delete next.youtubeTransfer;
+
+    return next;
+}
 function recordServiceTransfer(old,next,t){
  if(t.source==='Spotify')return recordSpotifyTransfer(old,next,t);
  if(t.source==='YouTube Music'&&/^[A-Za-z0-9_-]{11}$/.test(t.id||''))return {...next,youtubeMusicId:t.id};
@@ -495,6 +566,6 @@ function serviceDestinations(song) {
 }
 function csvValue(x){let s=String(x??'');if(/^[\s]*[=+@-]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'}
 function missingCSV(matches){return '\uFEFF'+[['Title','Artist','Album','Source','Track ID','Status'],...matches.filter(m=>!m.song).map(({track:t,reason})=>[t.title,t.artist,t.album,t.source,t.id,reason])].map(r=>r.map(csvValue).join(',')).join('\r\n')}
-root.LibraryImport={parseText,readFile,readArchive,combine,matchTracks,manualKey,readOverrides,manualCandidates,titleVariants,updates,missingCSV,recordSpotifyTransfer,removeSpotifyTransfer,spotifyDestination,serviceDestinations,recordServiceTransfer,setManualServiceLink,manualServiceUrl};
+root.LibraryImport={parseText,readFile,readArchive,combine,matchTracks,manualKey,readOverrides,manualCandidates,titleVariants,updates,missingCSV,recordSpotifyTransfer,removeSpotifyTransfer,recordYouTubeTransfer,removeYouTubeTransfer,spotifyDestination,serviceDestinations,recordServiceTransfer,setManualServiceLink,manualServiceUrl};
 if(typeof module!=='undefined'&&module.exports)module.exports=root.LibraryImport;
 })(typeof globalThis!=='undefined'?globalThis:window);

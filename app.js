@@ -10,7 +10,107 @@ req.onerror=()=>{status(err(req.error));resolveLibraryReady(false)};
 req.onsuccess=async()=>{db=req.result;try{await refresh();await upgrade();resolveLibraryReady(true)}catch(e){status(err(e));resolveLibraryReady(false)}};
 function store(action){return new Promise((resolve,reject)=>{const t=db.transaction('songs','readwrite');t.oncomplete=resolve;t.onabort=t.onerror=()=>reject(t.error||new Error('Write failed'));action(t.objectStore('songs'))})}
 const save=s=>store(o=>o.put(s));
-function refresh(){return new Promise((resolve,reject)=>{const r=db.transaction('songs').objectStore('songs').getAll();r.onerror=()=>reject(r.error);r.onsuccess=()=>{songs=r.result;render();status(`${songs.length} songs on this device · v0.6.0`);resolve()}})}
+function youtubeTransferExpired(song) {
+    const transfer = song.youtubeTransfer;
+
+    return !!transfer &&
+        (!Number.isSafeInteger(transfer.expiresAt) ||
+         transfer.expiresAt <= Date.now());
+}
+
+async function purgeExpiredYouTubeData() {
+    const expired = songs.filter(youtubeTransferExpired);
+
+    if (!expired.length) return false;
+
+    const expiredIds = new Set(expired.map(s => s.id));
+
+    const directLikes = Array.isArray(collections.youtubeLikes)
+        ? collections.youtubeLikes
+        : [];
+
+    const removedLikes = new Set(
+        directLikes.filter(id => expiredIds.has(id))
+    );
+
+    if (removedLikes.size) {
+        const next = {
+            ...collections,
+            likes: collections.likes.filter(
+                id => !removedLikes.has(id)
+            ),
+            youtubeLikes: directLikes.filter(
+                id => !expiredIds.has(id)
+            )
+        };
+
+        localStorage.setItem(
+            'pm-collections',
+            JSON.stringify(next)
+        );
+
+        collections = next;
+    }
+
+    const restored = expired.map(
+        window.LibraryImport.removeYouTubeTransfer
+    );
+
+    await store(o => {
+        for (const song of restored) o.put(song);
+    });
+
+    const byId = new Map(restored.map(s => [s.id, s]));
+
+    songs = songs.map(s => byId.get(s.id) || s);
+
+    if (expiredIds.has(current)) {
+        const song = songs.find(s => s.id === current);
+        now(song);
+
+        try {
+            if (song && 'mediaSession' in navigator &&
+                typeof MediaMetadata !== 'undefined') {
+                navigator.mediaSession.metadata = new MediaMetadata({
+                    title: song.name,
+                    artist: song.artist || '',
+                    album: song.album || ''
+                });
+            }
+        } catch (e) {
+            console.warn(e);
+        }
+    }
+
+    return true;
+}
+
+function refresh() {
+    return new Promise((resolve, reject) => {
+        const r = db.transaction('songs')
+            .objectStore('songs')
+            .getAll();
+
+        r.onerror = () => reject(r.error);
+
+        r.onsuccess = async () => {
+            try {
+                songs = r.result;
+
+                await purgeExpiredYouTubeData();
+
+                render();
+
+                status(songs.length +
+                    ' songs on this device · v0.6.0');
+
+                resolve();
+            } catch (e) {
+                reject(e);
+            }
+        };
+    });
+}
 function audioBlob(s){if(s.buffer?.byteLength)return new Blob([s.buffer],{type:s.type||'audio/mpeg'});if(s.blob instanceof Blob&&s.blob.size)return s.blob;throw new Error('No audio data in this record')}
 function text(bytes,enc){let encoding=['windows-1252','utf-16le','utf-16be','utf-8'][enc]||'utf-8';if(enc===1&&bytes[0]===254&&bytes[1]===255)encoding='utf-16be';return new TextDecoder(encoding).decode(bytes).replace(/^\uFEFF/,'').replace(/\0.*$/s,'').trim()}
 function syncsafe(b,p){return b[p]*2097152+b[p+1]*16384+b[p+2]*128+b[p+3]}
@@ -462,7 +562,23 @@ let collections={likes:[],lists:[]}, view='all', queue=null;
 try {const saved=JSON.parse(localStorage.getItem('pm-collections')||'null');if(saved&&Array.isArray(saved.likes)&&Array.isArray(saved.lists))collections=saved;}catch(e){console.warn(e)}
 function persist(){try{localStorage.setItem('pm-collections',JSON.stringify(collections));return true}catch(e){status('Could not save playlists: '+err(e));return false}}
 function scope(){const ids=view==='likes'?collections.likes:collections.lists.find(p=>p.id===view)?.ids;return view==='all'?songs:(ids||[]).map(id=>songs.find(s=>s.id===id)).filter(Boolean)}
-function like(s){if(!s)return;if(Array.isArray(collections.spotifyLikes))collections.spotifyLikes=collections.spotifyLikes.filter(id=>id!==s.id);collections.likes=collections.likes.includes(s.id)?collections.likes.filter(id=>id!==s.id):[...collections.likes,s.id];persist();render();syncHeart()}
+function like(s) {
+    if (!s || busy) return;
+
+    for (const key of ['spotifyLikes', 'youtubeLikes']) {
+        if (Array.isArray(collections[key])) {
+            collections[key] = collections[key].filter(id => id !== s.id);
+        }
+    }
+
+    collections.likes = collections.likes.includes(s.id)
+        ? collections.likes.filter(id => id !== s.id)
+        : [...collections.likes, s.id];
+
+    persist();
+    render();
+    syncHeart();
+}
 function syncHeart(){const b=$('nowLike');if(b){b.textContent=collections.likes.includes(current)?'♥':'♡';b.classList.toggle('liked',collections.likes.includes(current));b.disabled=!current}}
 function choose(v){view=v;$('search').value='';render();window.scrollTo(0,0)}
 function createList(){const name=prompt('Playlist name');if(!name?.trim())return;const p={id:'p-'+Date.now()+'-'+Math.random(),name:name.trim(),ids:[]};collections.lists.push(p);persist();choose(p.id)}
@@ -620,10 +736,45 @@ $('youtubeDirect').hidden =
  $('manualNext').onclick=()=>{manualPage++;showManualChoices()};
  $('manualReset').onclick=()=>{if(!manualTrack||working)return;resetOverride(manualTrack);closeManual();update();message('Automatic matching restored for this track.')};
  $('manualSkip').onclick=()=>{if(!manualTrack||working)return;setOverride(manualTrack,null,false);closeManual();update();message('Track skipped. You can change its match again before applying.')};
+ function youtubePreviewExpired(value) {
+    const time = value?.youtubeFetchedAt;
+
+    return !!value?.youtubeDirect &&
+        (!Number.isSafeInteger(time) ||
+         time > Date.now() ||
+         time + 30 * 24 * 60 * 60 * 1000 <= Date.now());
+}
+
+function expireYouTubePreview() {
+    try {
+        const saved = JSON.parse(
+            localStorage.getItem(dataKey) || 'null'
+        );
+
+        if (youtubePreviewExpired(saved?.draft)) {
+            localStorage.removeItem(dataKey);
+        }
+    } catch (e) {
+        console.warn(e);
+    }
+
+    if (youtubePreviewExpired(draft)) {
+        draft = null;
+        matches = [];
+        notices = [];
+        page = 0;
+
+        closeManual();
+        update();
+        message('YouTube preview expired. Connect again.');
+    }
+}
  function remember(){
+    if (youtubePreviewExpired(draft)) return false;
   try{localStorage.setItem(dataKey,JSON.stringify({source:source.value,draft}));return true}catch{return false}
  }
  function restore(){
+    expireYouTubePreview();
   try{
    const saved=JSON.parse(localStorage.getItem(dataKey)||'null');
    if(saved&&links[saved.source]&&Array.isArray(saved.draft?.tracks)&&Array.isArray(saved.draft?.groups)&&saved.draft.tracks.length<=30000){source.value=saved.source;draft=saved.draft}
@@ -701,14 +852,28 @@ $('youtubeDirect').hidden =
     // Keep the first entry when multiple source versions point to the same local audio.
     if(replacements.has(m.song.id))continue;
     const updated=li.updates(m.song,m.track,replace||m.manualReplace,cleanSong);
-    replacements.set(m.song.id,li.recordServiceTransfer(m.song,updated,m.track));
+    const transferred = draft.youtubeDirect
+    ? li.recordYouTubeTransfer(
+        m.song,
+        updated,
+        m.track,
+        draft.youtubeFetchedAt
+    )
+    : li.recordServiceTransfer(m.song, updated, m.track);
+
+replacements.set(m.song.id, transferred);
    }
    const byId=new Map(songs.map(s=>[s.id,s]));
    const changedMetadata=n=>{const old=byId.get(n.id);return old&&(n.name!==old.name||n.artist!==old.artist||n.album!==old.album)};
    const newLinks=[...replacements.values()].filter(n=>n.spotifyTransfer?.id&&byId.get(n.id)?.spotifyTransfer?.id!==n.spotifyTransfer.id).length;
    const otherLinkChanged=n=>n.youtubeMusicId!==byId.get(n.id)?.youtubeMusicId||n.appleMusicId!==byId.get(n.id)?.appleMusicId;
    const otherLinks=[...replacements.values()].filter(otherLinkChanged).length;
-   const changes=[...replacements.values()].filter(n=>changedMetadata(n)||n.spotifyTransfer?.id!==byId.get(n.id)?.spotifyTransfer?.id||otherLinkChanged(n));
+   const changes = [...replacements.values()].filter(n =>
+    changedMetadata(n) ||
+    n.spotifyTransfer?.id !== byId.get(n.id)?.spotifyTransfer?.id ||
+    n.youtubeTransfer !== byId.get(n.id)?.youtubeTransfer ||
+    otherLinkChanged(n)
+);
    metaCount=changes.filter(changedMetadata).length;
    if(changes.length)await store(o=>{for(const n of changes)o.put(n)});
    metaSaved=true;
@@ -721,6 +886,13 @@ $('youtubeDirect').hidden =
    const sourceIds=new Set(matched.filter(m=>m.track.source==='Spotify'&&m.track.id).map(m=>m.song.id));
    const spotifyLikes=addedLikes.filter(id=>sourceIds.has(id));
    if(spotifyLikes.length)next.spotifyLikes=[...new Set([...(next.spotifyLikes||[]),...spotifyLikes])];
+   if (draft.youtubeDirect && addedLikes.length) {
+    const prior = Array.isArray(next.youtubeLikes)
+        ? next.youtubeLikes
+        : [];
+
+    next.youtubeLikes = [...new Set([...prior, ...addedLikes])];
+}
    let playlists=0;
    if($('importPlaylists').checked)for(const g of draft.groups.filter(g=>g.kind==='playlist')){
     const ids=[...new Set(g.keys.map(k=>idsByKey.get(k)).filter(Boolean))];if(!ids.length)continue;
@@ -769,9 +941,87 @@ $('youtubeDirect').hidden =
  };
  
   let youtubePending = false;
+  if ($('removeYouTubeData')) {
+    $('removeYouTubeData').onclick = async () => {
+        if (busy || working || !db || youtubePending) return;
+
+        if (!confirm('Remove tracked YouTube import data? Local audio and independent favorites will stay.')) return;
+
+        busy = true;
+        lock(true);
+
+        try {
+            const directLikes = new Set(
+                Array.isArray(collections.youtubeLikes)
+                    ? collections.youtubeLikes
+                    : []
+            );
+
+            const next = {
+                ...collections,
+                likes: collections.likes.filter(
+                    id => !directLikes.has(id)
+                )
+            };
+
+            delete next.youtubeLikes;
+
+            localStorage.setItem(
+                'pm-collections',
+                JSON.stringify(next)
+            );
+
+            collections = next;
+
+            const changes = songs
+                .filter(s => s.youtubeTransfer)
+                .map(li.removeYouTubeTransfer);
+
+            if (changes.length) {
+                await store(o => {
+                    for (const s of changes) o.put(s);
+                });
+            }
+
+            const saved = JSON.parse(
+                localStorage.getItem(dataKey) || 'null'
+            );
+
+            if (saved?.draft?.youtubeDirect) {
+                localStorage.removeItem(dataKey);
+            }
+
+            if (draft?.youtubeDirect) {
+                draft = null;
+                matches = [];
+                page = 0;
+                notices = [];
+                closeManual();
+            }
+
+            await refresh();
+            now(songs.find(s => s.id === current));
+            syncHeart();
+            update();
+
+            message('Tracked YouTube data removed. Manage Google permissions to revoke account access.');
+
+        } catch (e) {
+            await refresh().catch(() => {});
+            message('Could not finish removing YouTube data: ' + err(e));
+        } finally {
+            busy = false;
+            lock(false);
+        }
+    };
+}
 
 $('connectYouTube').onclick = async () => {
     if (busy || working || !db || youtubePending) return;
+    if (!$('youtubeConsent')?.checked) {
+    message('Please accept the privacy policy and YouTube Terms first.');
+    return;
+}
 
     const button = $('connectYouTube');
     youtubePending = true;
@@ -824,6 +1074,8 @@ $('connectYouTube').onclick = async () => {
         };
 
         draft = inheritOverrides(li.combine([parsed]));
+        draft.youtubeDirect = true;
+        draft.youtubeFetchedAt = Date.now();
 
         page = 0;
         $('importTrackSearch').value = '';
@@ -874,6 +1126,31 @@ $('connectYouTube').onclick = async () => {
    update();message('Spotify authorization complete. Review matches and apply, or export this list to use in the installed app. Access token discarded.');
   }catch(e){draft=null;update();message(e.message||String(e))}finally{lock(false)}
  }
+ async function checkYouTubeExpiration() {
+    if (!db || busy || working || youtubePending) return;
+
+    expireYouTubePreview();
+
+    if (!songs.some(youtubeTransferExpired)) return;
+
+    busy = true;
+
+    try {
+        await refresh();
+
+        if (dialog.open) update();
+    } catch (e) {
+        status('YouTube expiry check failed: ' + err(e));
+    } finally {
+        busy = false;
+    }
+}
+
+setInterval(checkYouTubeExpiration, 60000);
+
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) checkYouTubeExpiration();
+});
  help();
  restoreSpotifyCallback();
 })();
