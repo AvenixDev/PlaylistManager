@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-bbGvq/hZvz1YuD2aqUpYriAhnc7PEgNymlt297sKb2I='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Return to Playlist Manager</title>
+<style>
+:root { color-scheme: dark; font-family: system-ui, sans-serif; background:#121212; color:#f8fafc; }
+body { min-height:100vh; min-height:100dvh; display:grid; place-items:center; margin:0; padding:24px; box-sizing:border-box; }
+main { max-width:440px; width:100%; } h1 { font-size:1.8rem; line-height:1.15; margin:0 0 16px; }
+p { color:#b8b8b8; font-size:1rem; line-height:1.55; }
+a { display:inline-block; padding:15px 22px; margin-top:16px; color:#061409; background:#28d76b; border-radius:24px; text-decoration:none; font-weight:650; }
+a[hidden] { display:none; }
+</style>
+</head>
+<body><main>
+<h1 id="title">Returning to Playlist Manager</h1>
+<p id="message">Checking Spotify's response…</p>
+<a id="return" hidden rel="noreferrer">Return to Playlist Manager</a>
+<noscript><p>Enable JavaScript or return to the app and reconnect.</p></noscript>
+</main>
+<script>(() => {
+    'use strict';
+    const link = document.getElementById('return');
+    const message = document.getElementById('message');
+    const title = document.getElementById('title');
+    const query = new URL(location.href).searchParams;
+    const code = query.get('code');
+    const state = query.get('state');
+    const error = query.get('error');
+
+    // Remove OAuth parameters from the browser's visible URL immediately.
+    try { history.replaceState(null, '', location.pathname); }
+    catch {
+        title.textContent = 'Unable to finish sign-in';
+        message.textContent = 'Return to Playlist Manager and reconnect to Spotify.';
+        return;
+    }
+
+    const validState = typeof state === 'string' && /^[-_A-Za-z0-9]{43}$/.test(state);
+    const validCode = typeof code === 'string' && code.length > 0 && code.length <= 8192 && !/[\x00-\x20\x7f]/.test(code);
+    const validError = typeof error === 'string' && error.length > 0;
+    const singleParams = ['code','state','error'].every(k => query.getAll(k).length <= 1);
+    if (!validState || !singleParams || !((validCode && !error) || (validError && !code))) {
+        title.textContent = 'Connect from Playlist Manager';
+        message.textContent = 'No valid Spotify sign-in response was received. Open the app and select Connect Spotify.';
+        return;
+    }
+
+    // Only the fixed, registered app destination can receive the OAuth response.
+    const destination = new URL('com.yelaziry10.playlistmanager://spotify-callback');
+    destination.searchParams.set('state', state);
+    if (validCode) destination.searchParams.set('code', code);
+    else destination.searchParams.set('error', error === 'access_denied' ? 'access_denied' : 'server_error');
+
+    link.href = destination.href;
+    link.hidden = false;
+    title.textContent = validCode ? 'Spotify authorization received' : 'Spotify authorization not completed';
+    message.textContent = 'Tap below to return to Playlist Manager and finish the connection.';
+})();</script>
+</body></html>
