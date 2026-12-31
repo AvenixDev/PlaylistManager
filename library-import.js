@@ -125,13 +125,116 @@ function parseText(s,source,filename){
  if(source==='Spotify'&&/\.json$/i.test(filename))return parseSpotify(s);
  if(source==='Apple Music'&&/\.xml$/i.test(filename))return parseApple(s);
  if(/\.(csv|tsv|txt)$/i.test(filename))return parseTable(s,source,filename);
+ 
  throw Error('Unsupported file type. Extract the archive and choose a supported JSON, XML, CSV or text file.');
 }
+function parseBytes(bytes, source, filename){
+  const encoding =
+    bytes[0] === 255 && bytes[1] === 254 ? 'utf-16le' :
+    bytes[0] === 254 && bytes[1] === 255 ? 'utf-16be' :
+    'utf-8';
+    return parseText(new TextDecoder(encoding).decode(bytes).replace(/^\uFEFF/, ''), source, filename);
+}
+async function extractArchiveEntry(entry) {
+    const size = entry.uncompressedSize;
+
+    if (!Number.isSafeInteger(size) || size < 0 || size > MAX_FILE) {
+        throw Error('Invalid or excessive file size.');
+    }
+
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+
+    const writer = new WritableStream({
+        write(chunk) {
+            if (chunk.byteLength > size - offset) {
+                throw Error('Extracted data exceeds declared size.');
+            }
+
+            bytes.set(chunk, offset);
+            offset += chunk.byteLength;
+        }
+    });
+
+    await entry.getData(writer, { checkSignature: true });
+
+    if (offset !== size) {
+        throw Error('Extracted file size does not match.');
+    }
+
+    return bytes;
+}
+async function readArchive(file, source) {
+    if (file.size > 100 * 1024 * 1024) {
+        throw Error('ZIP exceeds the 100 MB import limit.');
+    }
+    
+
+    const reader = new root.zip.ZipReader(
+        new root.zip.BlobReader(file)
+    );
+
+    const parts = [];
+    let entryCount = 0;
+let totalBytes = 0;
+let totalTracks = 0;
+
+    try {
+        for await (const entry of reader.getEntriesGenerator()) {
+          
+    
+    
+
+
+    
+          if (++entryCount > 2000) {
+    throw Error('ZIP contains too many entries.');
+}
+            if (entry.directory) continue;
+const path = entry.filename.replace(/\\/g, '/');
+const filename = path.split('/').pop();
+
+const isApple =
+    source === 'Apple Music' &&
+    filename.toLowerCase().endsWith('.xml');
+
+const isYouTube =
+    source === 'YouTube Music' &&
+    (
+        filename.toLowerCase() === 'music library songs.csv' ||
+        /(?:^|\/)playlists\/[^/]+[-_]videos\.csv$/i.test(path)
+    );
+
+if (!isApple && !isYouTube) continue;
+         if(entry.uncompressedSize>MAX_FILE){
+              throw Error('File exceeds the max size.');
+            } 
+            totalBytes += entry.uncompressedSize;
+
+if (totalBytes > 100 * 1024 * 1024) {
+    throw Error('Combined extracted file size exceeds 100 MB.');
+}  
+const bytes = await extractArchiveEntry(entry);
+const parsed=parseBytes(bytes, source, filename);
+totalTracks += parsed.tracks.length;
+if (totalTracks > MAX_TRACKS) {
+    throw Error('Archive contains too many tracks.');
+}
+parts.push(parsed);
+        }
+if (parts.length === 0) {
+    throw Error('No supported music library files found in ZIP.');
+}
+        return parts;
+    } finally {
+        await reader.close();
+    }
+}
 async function readFile(file,source){
- if(file.size>MAX_FILE)throw Error('File exceeds the 25 MB import limit.');
+ if(file.size>MAX_FILE)
+ throw Error('File exceeds the 25 MB import limit.');
  const bytes=new Uint8Array(await file.arrayBuffer());
- const encoding=bytes[0]===255&&bytes[1]===254?'utf-16le':bytes[0]===254&&bytes[1]===255?'utf-16be':'utf-8';
- return parseText(new TextDecoder(encoding).decode(bytes).replace(/^\uFEFF/,''),source,file.name);
+ return parseBytes(bytes, source, file.name);
 }
 function combine(parts){
  const out=result(),known=new Map();
@@ -392,6 +495,6 @@ function serviceDestinations(song) {
 }
 function csvValue(x){let s=String(x??'');if(/^[\s]*[=+@-]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'}
 function missingCSV(matches){return '\uFEFF'+[['Title','Artist','Album','Source','Track ID','Status'],...matches.filter(m=>!m.song).map(({track:t,reason})=>[t.title,t.artist,t.album,t.source,t.id,reason])].map(r=>r.map(csvValue).join(',')).join('\r\n')}
-root.LibraryImport={parseText,readFile,combine,matchTracks,manualKey,readOverrides,manualCandidates,titleVariants,updates,missingCSV,recordSpotifyTransfer,removeSpotifyTransfer,spotifyDestination,serviceDestinations,recordServiceTransfer,setManualServiceLink,manualServiceUrl};
+root.LibraryImport={parseText,readFile,readArchive,combine,matchTracks,manualKey,readOverrides,manualCandidates,titleVariants,updates,missingCSV,recordSpotifyTransfer,removeSpotifyTransfer,spotifyDestination,serviceDestinations,recordServiceTransfer,setManualServiceLink,manualServiceUrl};
 if(typeof module!=='undefined'&&module.exports)module.exports=root.LibraryImport;
 })(typeof globalThis!=='undefined'?globalThis:window);
