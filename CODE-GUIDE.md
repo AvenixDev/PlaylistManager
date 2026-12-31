@@ -1,6 +1,6 @@
 # Playlist Manager v0.5.4 — learn the code
 
-This is a source-code walkthrough for Yousuf. The release ZIP contains the actual JavaScript, HTML/CSS, assets, and the service worker that you deploy. It is not a compiled executable. You can open those files and change them in VS Code.
+This is a source-code walkthrough for Avenix. The release ZIP contains the actual JavaScript, HTML/CSS, assets, and the service worker that you deploy. It is not a compiled executable. You can open those files and change them in VS Code.
 
 ## 1. Open the project
 
