@@ -43,30 +43,67 @@ Authentication is handled by the respective service provider.
 Playlist Manager does not request your account password.</p>
 
 <h2>YouTube API Services</h2>
-<p>Playlist Manager uses YouTube API Services to retrieve
-metadata from liked music videos with your authorization.
-This information is used to match tracks with audio files
-already available in your local library.</p>
 
-<p>Playlist Manager does not download YouTube audio
-or modify your YouTube account.</p>
+<p>Playlist Manager uses YouTube API Services to retrieve
+video titles, video identifiers, channel names and music
+category information from your liked videos, with your
+authorization.</p>
+
+<p>This information is used to match music metadata with
+local audio files and organize your music library.
+Access is read-only. Playlist Manager does not download
+YouTube audio or modify your YouTube account.</p>
+
+<p>YouTube authentication tokens are used temporarily
+during account import and are not permanently stored
+by Playlist Manager.</p>
 
 <p>By using the YouTube integration, you agree to the
 <a href="https://www.youtube.com/t/terms">
 YouTube Terms of Service</a>.</p>
 
-<p>For information about Google's privacy practices, visit
+<p>Read the
 <a href="https://policies.google.com/privacy">
-Google's Privacy Policy</a>.</p>
+Google Privacy Policy</a>
+for information about Google's data practices.</p>
 
-<h2>Data and Permissions</h2>
-<p>Imported metadata may be stored in your browser.
-You can remove locally stored application data through
-your browser settings.</p>
+<h2>Optional Search and Artwork Services</h2>
 
-<p>You can revoke Google's account permissions through
+<p>When you request a YouTube music search, song titles
+and artist names may be transmitted through Playlist
+Manager's search server to YouTube.</p>
+
+<p>Artwork searches may transmit song titles, artist
+names and album names to Apple to locate album covers.
+External services process these requests according to
+their respective privacy policies.</p>
+
+<h2>Data Storage and Retention</h2>
+
+<p>Playlist Manager uses browser storage, including
+IndexedDB and localStorage, to save local libraries,
+preferences and imported metadata.</p>
+
+<p>Tracked direct YouTube imports expire after 30 days.
+Expired information is removed during library refresh
+or periodic checks while the application is running.
+Cleanup may be delayed while the application is closed.</p>
+
+<h2>Data Removal and Permissions</h2>
+
+<p>You can remove tracked YouTube metadata and imported
+favorites using the Remove YouTube import data button.
+This does not delete your original audio files.</p>
+
+<p>You can revoke Google's account authorization through
 <a href="https://security.google.com/settings/security/permissions">
-Google Account permissions</a>.</p>
+Google Account permissions</a>.
+After revoking access, use the application's removal
+option to clear remaining imported information.</p>
+
+<p>You may also clear application data through your browser
+settings. Please note that this may delete your locally
+stored music library and playlists.</p>
 
 <h2>Contact</h2>
 <p>For privacy questions, concerns or data deletion requests,
