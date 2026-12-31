@@ -799,9 +799,15 @@ if($('nowLike'))$('nowLike').onclick=()=>like(songs.find(s=>s.id===current));
 
  let spotifyWaiting = false;
 let spotifyReceiving = false;
+let spotifyNativeReady = false;
 
 $('connectSpotify').onclick = async () => {
     if (!sp || busy || working || !db) return;
+
+    if (window.Capacitor?.getPlatform?.() === 'ios' && !spotifyNativeReady) {
+        message('Spotify callback listener is unavailable. Reopen the app or check the native plugins.');
+        return;
+    }
 
     if (!navigator.onLine) {
         message('Connect to the internet first.');
@@ -964,11 +970,26 @@ async function restoreSpotifyCallback(callbackUrl = null) {
 help();
 
 if (window.Capacitor?.getPlatform?.() === 'ios') {
-    const plugins = window.Capacitor.Plugins;
+    // Keep a native-plugin failure from interrupting the application's startup.
+    (async () => {
+        try {
+            const plugins = window.Capacitor?.Plugins;
+            if (!plugins?.App?.addListener || !plugins?.AppLauncher?.openUrl) {
+                throw Error('Required Spotify authentication plugins are unavailable.');
+            }
 
-    plugins.App.addListener('appUrlOpen', event => {
-        restoreSpotifyCallback(event.url);
-    }).catch(console.warn);
+            await plugins.App.addListener('appUrlOpen', event => {
+                if (event?.url) restoreSpotifyCallback(event.url).catch(console.warn);
+            });
+            spotifyNativeReady = true;
+        } catch (e) {
+            spotifyNativeReady = false;
+            console.warn('Spotify callback registration failed', e);
+            message('Spotify authentication is unavailable. Local playback still works.');
+        }
+    })();
+} else {
+    restoreSpotifyCallback().catch(console.warn);
+}
 
-    
-
+})();

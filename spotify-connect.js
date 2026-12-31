@@ -67,22 +67,27 @@ async function authorize(env = root) {
 
     const authUrl = AUTH + '?' + params;
 
-    if (native) {
-    const launcher = env.Capacitor?.Plugins?.AppLauncher;
+    try {
+        if (native) {
+            const launcher = env.Capacitor?.Plugins?.AppLauncher;
 
-    if (!launcher) {
-        throw Error('App Launcher plugin unavailable.');
+            if (!launcher?.openUrl) {
+                throw Error('App Launcher plugin unavailable. Install and sync @capacitor/app-launcher.');
+            }
+
+            const result = await launcher.openUrl({ url: authUrl });
+
+            if (!result?.completed) {
+                throw Error('Unable to open Spotify authorization.');
+            }
+        } else {
+            env.location.assign(authUrl);
+        }
+    } catch (e) {
+        // Do not retain a pending PKCE session if the browser failed to open.
+        try { env.sessionStorage.removeItem(PENDING_KEY); } catch {}
+        throw e;
     }
-
-    const result = await launcher.openUrl({
-        url: authUrl
-    });
-
-    if (!result.completed) {
-        throw Error('Unable to open Spotify authorization.');
-    }
-} else {
-    env.location.assign(authUrl);
 }
 function takeCallback(env = root, callbackUrl = null) {
     const native = isIOS(env);
