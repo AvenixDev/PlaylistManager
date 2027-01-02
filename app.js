@@ -556,6 +556,39 @@ if($('artwork'))$('artwork').onclick=async()=>{
 };
 $('search').oninput=render;$('import').onclick=()=>{if(db&&!busy)$('files').click()};
 $('files').onchange=async()=>{if(!db||busy)return;busy=true;$('import').disabled=true;try{for(const f of Array.from($('files').files)){status('Reading '+f.name);const buffer=await f.arrayBuffer();if(!buffer.byteLength)throw new Error('Empty file');await save({id:crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random(),name:f.name.replace(/\.[^.]+$/,''),buffer,type:f.type||'audio/mpeg',...tags(buffer),metadataVersion:1})}await refresh()}catch(e){await refresh().catch(()=>{});status('Import error: '+err(e))}finally{busy=false;$('import').disabled=false;$('files').value=''}};
+const RECENT_KEY='pm-recently-played';
+function getRecentlyPlayed(){
+try{
+    const history=JSON.parse(
+        localStorage.getItem(RECENT_KEY) || '[]'
+    );
+    return Array.isArray(history) ? history : [];
+} catch{
+    return[];
+
+}
+}
+function recordRecentlyPlayed(id){
+if(id==null) return;
+const history=getRecentlyPlayed().filter(entry=>entry.id!==id);
+history.unshift({
+id: id,
+playedAt: Date.now()
+});
+localStorage.setItem(RECENT_KEY, JSON.stringify(history.slice(0, 20)));
+}
+
+
+a.addEventListener('playing', ()=>{
+    try{
+        recordRecentlyPlayed(current);
+        if(view==='recent') render();
+    
+    } catch (e){
+        console.warn('Playback history:', e);
+    
+    }
+});
 function load(s){if(!s)return;{const source=coverSources(s, true)[0];if(mediaArtworkUrl){URL.revokeObjectURL(mediaArtworkUrl); mediaArtworkUrl=null;}if(source instanceof Blob){ mediaArtworkUrl=URL.createObjectURL(source);}const artworkSrc=mediaArtworkUrl||source;try{a.pause();if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(audioBlob(s));current=s.id;a.src=url;a.play().catch(e=>status('Playback error: '+err(e)));try{now(s);syncHeart()}catch(e){console.warn(e)}try{if('mediaSession'in navigator&&typeof MediaMetadata!=='undefined')navigator.mediaSession.metadata=new MediaMetadata({title:s.name,artist:s.artist||'',album:s.album||'',artwork: artworkSrc ? [{src: artworkSrc}] : []})}catch(e){console.warn(e)}}catch(e){status(err(e))}}}
 function step(n){const pool=queue?queue.map(id=>songs.find(s=>s.id===id)).filter(Boolean):scope();if(!pool.length)return;let i=pool.findIndex(s=>s.id===current);if(shuffle&&pool.length>1){let j;do{j=Math.floor(Math.random()*pool.length)}while(j===i);i=j}else i=i<0?0:(i+n+pool.length)%pool.length;load(pool[i])}
 $('play').onclick=()=>current?(a.paused?a.play().catch(()=>status('Playback unavailable')):a.pause()):(queue=scope().map(s=>s.id),load(scope()[0]));$('next').onclick=()=>step(1);$('prev').onclick=()=>step(-1);$('shuffle').onclick=()=>{$('shuffle').classList.toggle('active',shuffle=!shuffle)};$('repeat').onclick=()=>{$('repeat').classList.toggle('active',repeat=!repeat);a.loop=repeat};a.onended=()=>step(1);a.onplay=()=>$('play').textContent='Ⅱ';a.onpause=()=>$('play').textContent='▶';a.onerror=()=>status('Audio playback failed: '+(a.error?.message||a.error?.code||'unknown'));const fmt=t=>Number.isFinite(t)?Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0'):'0:00';a.ontimeupdate=a.onloadedmetadata=()=>{$('seek').value=a.duration?100*a.currentTime/a.duration:0;$('time').textContent=fmt(a.currentTime)+' / '+fmt(a.duration)};$('seek').oninput=()=>{if(Number.isFinite(a.duration))a.currentTime=a.duration*$('seek').value/100};if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(console.warn);
@@ -563,7 +596,23 @@ $('play').onclick=()=>current?(a.paused?a.play().catch(()=>status('Playback unav
 let collections={likes:[],lists:[]}, view='all', queue=null;
 try {const saved=JSON.parse(localStorage.getItem('pm-collections')||'null');if(saved&&Array.isArray(saved.likes)&&Array.isArray(saved.lists))collections=saved;}catch(e){console.warn(e)}
 function persist(){try{localStorage.setItem('pm-collections',JSON.stringify(collections));return true}catch(e){status('Could not save playlists: '+err(e));return false}}
-function scope(){const ids=view==='likes'?collections.likes:collections.lists.find(p=>p.id===view)?.ids;return view==='all'?songs:(ids||[]).map(id=>songs.find(s=>s.id===id)).filter(Boolean)}
+function scope() {
+    if (view === 'recent') {
+        return getRecentlyPlayed()
+            .map(entry => songs.find(s => s.id === entry.id))
+            .filter(Boolean);
+    }
+
+    const ids = view === 'likes'
+        ? collections.likes
+        : collections.lists.find(p => p.id === view)?.ids;
+
+    return view === 'all'
+        ? songs
+        : (ids || []).map(id => songs.find(s => s.id === id))
+            .filter(Boolean);
+}
+
 function like(s) {
     if (!s || busy) return;
 
@@ -584,7 +633,7 @@ function like(s) {
 function syncHeart(){const b=$('nowLike');if(b){b.textContent=collections.likes.includes(current)?'♥':'♡';b.classList.toggle('liked',collections.likes.includes(current));b.disabled=!current}}
 function choose(v){view=v;$('search').value='';render();window.scrollTo(0,0)}
 function createList(){const name=prompt('Playlist name');if(!name?.trim())return;const p={id:'p-'+Date.now()+'-'+Math.random(),name:name.trim(),ids:[]};collections.lists.push(p);persist();choose(p.id)}
-function collectionUI(){const el=$('collections');if(!el)return;el.replaceChildren();function button(label,fn,selected=false){const b=document.createElement('button');b.textContent=label;b.onclick=fn;if(selected)b.classList.add('active');el.append(b);return b}button('All songs',()=>choose('all'),view==='all');button('♥ Liked Songs',()=>choose('likes'),view==='likes');for(const p of collections.lists){const b=button(p.name,()=>choose(p.id),view===p.id);const s=p.ids.map(id=>songs.find(x=>x.id===id)).find(x=>x&&(x.cover||x.artwork));if(s){const art=document.createElement('span');art.className='cover playlistCover';cover(art,s);b.prepend(art)}}button('+ Playlist',createList);const p=collections.lists.find(x=>x.id===view);if(p){button('Rename',()=>{const n=prompt('Playlist name',p.name);if(n?.trim()){p.name=n.trim();persist();render()}});button('Delete playlist',()=>{if(confirm('Delete playlist only?')){collections.lists=collections.lists.filter(x=>x!==p);persist();choose('all')}})}if(view!=='all')button('▶ Play',()=>{queue=scope().map(s=>s.id);load(scope()[0])});}
+function collectionUI(){const el=$('collections');if(!el)return;el.replaceChildren();function button(label,fn,selected=false){const b=document.createElement('button');b.textContent=label;b.onclick=fn;if(selected)b.classList.add('active');el.append(b);return b}button('All songs',()=>choose('all'),view==='all');button('♥ Liked Songs',()=>choose('likes'),view==='likes');button('Recently played', ()=>choose('recent'), view==='recent');for(const p of collections.lists){const b=button(p.name,()=>choose(p.id),view===p.id);const s=p.ids.map(id=>songs.find(x=>x.id===id)).find(x=>x&&(x.cover||x.artwork));if(s){const art=document.createElement('span');art.className='cover playlistCover';cover(art,s);b.prepend(art)}}if(view==='recent'){button('Clear history', ()=>{ if(confirm('Clear recently played history?')){ localStorage.removeItem(RECENT_KEY); render();}});}button('+ Playlist',createList);const p=collections.lists.find(x=>x.id===view);if(p){button('Rename',()=>{const n=prompt('Playlist name',p.name);if(n?.trim()){p.name=n.trim();persist();render()}});button('Delete playlist',()=>{if(confirm('Delete playlist only?')){collections.lists=collections.lists.filter(x=>x!==p);persist();choose('all')}})}if(view!=='all')button('▶ Play',()=>{queue=scope().map(s=>s.id);load(scope()[0])});}
 function songMenu(s){
  const actions=[{label:'Upload custom cover',fn:()=>customArt(s)},{label:'Edit metadata',fn:()=>editSong(s)},{label:'Choose album cover',fn:()=>openArtworkPicker(s)},{label:'Restore original embedded cover',fn:()=>restoreEmbeddedCover(s)},{label:'Undo last cover change',fn:()=>undoArtwork(s)},{label:s.coverLocked?'Unlock automatic cover repair':'Lock current cover',fn:()=>toggleCoverLock(s)}];
  for(const p of collections.lists)actions.push({label:(p.ids.includes(s.id)?'Remove from':'Add to')+' '+p.name,fn:()=>{p.ids=p.ids.includes(s.id)?p.ids.filter(id=>id!==s.id):[...p.ids,s.id];persist();render()}});
