@@ -778,11 +778,16 @@ function renderListeningStats(){
 
     for(const entry of ranked.slice(0, 5)){
         const item=document.createElement('li');
-
-        item.textContent=
-        entry.song.name+' - '+entry.plays+'plays';
-
+        item.className='stats-track';
+const title=document.createElement('span');
+const count=document.createElement('span');
+        title.textContent=entry.song.name;
+        count.textContent=entry.plays;
+        count.textContent=entry.plays + (entry.plays===1 ? 'play': 'plays');
+        item.append(title, count);
         list.append(item);
+
+        
     }
 }
 function showListeningStats(){
