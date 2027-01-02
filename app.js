@@ -703,7 +703,91 @@ a.addEventListener('seeking', ()=>{
 a.addEventListener('pause', flushListening);
 a.addEventListener('ended', flushListening);
 window.addEventListener('pagehide', flushListening);
+function renderListeningStats(){
+    flushListening();
+    const stats=getListeningStats();
+    const days=Number($('statsRange').value);
+    const totals=new Map();
+
+    const cutoff=new Date();
+    cutoff.setDate(cutoff.getDate()-Math.max(0, days-1));
+
+    const from=new Date(
+        cutoff.getTime()-cutoff.getTimezoneOffset()*60000
+    ).toISOString().slice(0, 10);
+
+    let totalPlays=0;
+    let totalSeconds=0;
+    for(const[day, entries] of Object.entries(stats)){
+        if(days && day<from) continue;
+        for(const [id, data] of Object.entries(entries)){
+            const track=totals.get(id) || {
+                plays: 0,
+                seconds: 0
+            };
+            track.plays+=data.plays || 0;
+            track.seconds +=data.seconds || 0;
+
+            totalPlays+=data.plays || 0;
+            totalSeconds +=data.seconds || 0;
+
+            totals.set(id, track);
+        }
+    }
+    const hours=Math.floor(totalSeconds/3600);
+    const minutes=Math.floor(totalSeconds/60) % 60;
+    const seconds=Math.floor(totalSeconds % 60);
+
+    $('statsPlays').textContent=totalPlays;
+
+    $('statsTime').textContent=hours>0
+    ? hours + 'h'+ minutes + 'm'
+    : minutes + 'm' + seconds + 's';
+
+    $('statsUnique').textContent=totals.size;
+
+    const artists=new Map();
+    const ranked=[];
+
+    for(const [id, data] of totals){
+        const song=songs.find(s=>s.id===id);
+
+        if(!song || data.plays===0) continue;
+        if(song.artist){
+            artists.set(
+                song.artist,
+                (artists.get(song.artist) || 0)+data.plays
+            );
+        }
+        ranked.push({
+            song,
+            plays: data.plays
+        });
+
+    }
+    const topArtist=[...artists.entries()].sort((a, b)=>b[1]-a[1])[0];
+
+    $('statsArtist').textContent=topArtist
+    ? topArtist[0]
+    : '-';
+
+    ranked.sort((a, b)=>b.plays-a.plays);
+
+    const list=$('statsTopSongs');
+    list.replaceChildren();
+
+    for(const entry of ranked.slice(0, 5)){
+        const item=document.createElement('li');
+
+        item.textContent=
+        entry.song.name+' - '+entry.plays+'plays';
+
+        list.append(item);
+    }
+}
 function showListeningStats(){
+    $('statsRange').onchange=renderListeningStats;
+    renderListeningStats();
     $('statsDialog').showModal();
 }
 function load(s){if(!s)return;{const source=coverSources(s, true)[0];if(mediaArtworkUrl){URL.revokeObjectURL(mediaArtworkUrl); mediaArtworkUrl=null;}if(source instanceof Blob){ mediaArtworkUrl=URL.createObjectURL(source);}const artworkSrc=mediaArtworkUrl||source;try{a.pause();if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(audioBlob(s));current=s.id;a.src=url;a.play().catch(e=>status('Playback error: '+err(e)));try{now(s);syncHeart()}catch(e){console.warn(e)}try{if('mediaSession'in navigator&&typeof MediaMetadata!=='undefined')navigator.mediaSession.metadata=new MediaMetadata({title:s.name,artist:s.artist||'',album:s.album||'',artwork: artworkSrc ? [{src: artworkSrc}] : []})}catch(e){console.warn(e)}}catch(e){status(err(e))}}}
