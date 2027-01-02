@@ -1379,6 +1379,17 @@
     </style>
     <style>
 /* Monochrome theme */
+#player:not(.immersive) {
+    padding-left: 12px;
+    padding-right: 12px;
+}
+
+#player:not(.immersive) #nowCover {
+    width: min(100%, 500px);
+    height: auto;
+    aspect-ratio: 1;
+    flex-shrink: 0;
+}
 #nowCover {
     touch-action: pan-y pinch-zoom;
     user-select: none;

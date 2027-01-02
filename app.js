@@ -791,123 +791,109 @@ function showListeningStats(){
     $('statsDialog').showModal();
 }
 function load(s){if(!s)return;{const source=coverSources(s, true)[0];if(mediaArtworkUrl){URL.revokeObjectURL(mediaArtworkUrl); mediaArtworkUrl=null;}if(source instanceof Blob){ mediaArtworkUrl=URL.createObjectURL(source);}const artworkSrc=mediaArtworkUrl||source;try{a.pause();if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(audioBlob(s));current=s.id;a.src=url;a.play().catch(e=>status('Playback error: '+err(e)));try{now(s);syncHeart()}catch(e){console.warn(e)}try{if('mediaSession'in navigator&&typeof MediaMetadata!=='undefined')navigator.mediaSession.metadata=new MediaMetadata({title:s.name,artist:s.artist||'',album:s.album||'',artwork: artworkSrc ? [{src: artworkSrc}] : []})}catch(e){console.warn(e)}}catch(e){status(err(e))}}}
-function setupTrackSwipe(element, isMini = false) {
-    if (!element) return;
+function setupTrackSwipe(surface, visual, mini = false) {
+    if (!surface || !visual) return;
 
-    let gesture = null;
+    let start = null;
     let animation = null;
-    let blockClickUntil = 0;
 
-    function slideIn(offset, opacity = 1) {
-        element.style.transform = '';
+    function slide(offset) {
+        visual.style.transform = '';
 
-        if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-            return;
-        }
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
-        animation = element.animate([
-            {
-                transform: `translateX(${offset}px)`,
-                opacity
-            },
-            {
-                transform: 'translateX(0)',
-                opacity: 1
-            }
+        animation?.cancel();
+
+        animation = visual.animate([
+            { transform: `translateX(${offset}px)` },
+            { transform: 'translateX(0)' }
         ], {
-            duration: 220,
-            easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)'
+            duration: 200,
+            easing: 'ease-out'
         });
     }
 
-    element.addEventListener('pointerdown', e => {
-        if (e.pointerType !== 'touch' || !e.isPrimary) return;
-
-        if (isMini && e.target.closest('button:not(#openPlayer), a, input')) {
+    surface.addEventListener('touchstart', e => {
+        if (e.touches.length !== 1) {
+            start = null;
+            visual.style.transform = '';
             return;
         }
 
-        animation?.cancel();
-        blockClickUntil = 0;
+        const blocked = mini
+            ? 'button:not(#openPlayer), a, input, select'
+            : 'button, a, input, select, #timeline, #controls, #lyricsPanel';
 
-        gesture = {
-            id: e.pointerId,
-            x: e.clientX,
-            y: e.clientY,
-            time: performance.now(),
-            dragging: false,
+        if (e.target.closest(blocked)) return;
+
+        animation?.cancel();
+
+        const t = e.touches[0];
+
+        start = {
+            x: t.clientX,
+            y: t.clientY,
+            axis: null,
             offset: 0
         };
-    });
+    }, { passive: true });
 
-    element.addEventListener('pointermove', e => {
-        if (!gesture || e.pointerId !== gesture.id) return;
+    surface.addEventListener('touchmove', e => {
+        if (!start || e.touches.length !== 1) return;
 
-        const dx = e.clientX - gesture.x;
-        const dy = e.clientY - gesture.y;
+        const t = e.touches[0];
+        const dx = t.clientX - start.x;
+        const dy = t.clientY - start.y;
 
-        if (!gesture.dragging) {
-            if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) {
-                gesture = null;
-                return;
-            }
+        if (start.axis === null) {
+            if (Math.max(Math.abs(dx), Math.abs(dy)) < 5) return;
 
-            if (Math.abs(dx) < 8) return;
-
-            gesture.dragging = true;
-            element.setPointerCapture(e.pointerId);
+            start.axis = Math.abs(dx) >= Math.abs(dy) * 0.9
+                ? 'horizontal'
+                : 'vertical';
         }
 
-        gesture.offset = dx * 0.65;
+        if (start.axis !== 'horizontal') return;
 
-        element.style.transform =
-            `translateX(${gesture.offset}px)`;
-    });
+        if (e.cancelable) e.preventDefault();
 
-    element.addEventListener('pointerup', e => {
-        if (!gesture || e.pointerId !== gesture.id) return;
+        start.offset = dx * 0.75;
 
-        const dx = e.clientX - gesture.x;
-        const dy = e.clientY - gesture.y;
-        const elapsed = performance.now() - gesture.time;
-        const speed = Math.abs(dx) / Math.max(1, elapsed);
+        visual.style.transform =
+            `translateX(${start.offset}px)`;
+    }, { passive: false });
 
-        const swipe =
-            Math.abs(dx) > Math.abs(dy) * 1.2 &&
-            (
-                Math.abs(dx) >= 40 ||
-                (Math.abs(dx) >= 18 && speed > 0.35)
-            );
+    surface.addEventListener('touchend', e => {
+        if (!start) return;
 
-        const offset = gesture.offset;
+        const dx = e.changedTouches[0].clientX - start.x;
+        const dy = e.changedTouches[0].clientY - start.y;
+        const offset = start.offset;
 
-        if (swipe || gesture.dragging) {
-            blockClickUntil = performance.now() + 350;
-        }
+        const swipe = start.axis !== 'vertical' &&
+            Math.abs(dx) >= 24 &&
+            Math.abs(dx) >= Math.abs(dy) * 0.9;
 
-        gesture = null;
+        start = null;
 
         if (swipe) {
+            if (e.cancelable) e.preventDefault();
+
             step(dx < 0 ? 1 : -1);
-            slideIn(dx < 0 ? 65 : -65, 0.5);
+            slide(dx < 0 ? 70 : -70);
         } else {
-            slideIn(offset);
+            slide(offset);
         }
-    });
+    }, { passive: false });
 
-    element.addEventListener('pointercancel', () => {
-        if (!gesture) return;
-        slideIn(gesture.offset);
-        gesture = null;
+    surface.addEventListener('touchcancel', () => {
+        start = null;
+        visual.style.transform = '';
     });
-
-    element.addEventListener('click', e => {
-        if (performance.now() < blockClickUntil && e.detail !== 0) {
-            e.preventDefault();
-            e.stopImmediatePropagation();
-        }
-    }, true);
 }
+
+setupTrackSwipe($('player'), $('nowCover'));
+setupTrackSwipe($('mini'), $('mini'), true);
 
 setupTrackSwipe($('nowCover'));
 setupTrackSwipe($('mini'), true);
