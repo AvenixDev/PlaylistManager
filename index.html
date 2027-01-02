@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
     <meta name="referrer" content="no-referrer">
-    <meta name="theme-color" content="#121212">
+    <meta name="theme-color" content="#000000">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <link rel="manifest" href="manifest.json">
     <link rel="apple-touch-icon" href="icon-192.png">
@@ -1375,9 +1375,279 @@
                 }
         }
     </style>
+    <style>
+/* Monochrome theme */
+:root {
+    color-scheme: dark;
+    --pm-bg: #000;
+    --pm-panel: #121212;
+    --pm-surface: #1c1c1c;
+    --pm-border: #303030;
+    --pm-text: #fff;
+    --pm-muted: #a0a0a0;
+}
+
+body {
+    background: var(--pm-bg);
+    color: var(--pm-text);
+    accent-color: #fff;
+}
+
+h1 {
+    font-size: 36px;
+    letter-spacing: -1.5px;
+    font-weight: 750;
+}
+
+button {
+    background: var(--pm-surface);
+    color: var(--pm-text);
+    transition: background-color .15s, color .15s;
+}
+
+button.active,
+#import,
+#importApply,
+#artLookup,
+#serviceSaveLink,
+#connectSpotify,
+#connectYouTube {
+    background: #fff;
+    color: #000;
+    font-weight: 700;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+.serviceChoice:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+}
+
+/* Library */
+#search {
+    background: var(--pm-panel);
+    border: 1px solid var(--pm-border);
+    border-radius: 14px;
+}
+
+#search::placeholder {
+    color: var(--pm-muted);
+}
+
+#collections button:not(.active) {
+    background: var(--pm-panel);
+    border: 1px solid var(--pm-border);
+}
+
+.song {
+    background: var(--pm-panel);
+    border: 1px solid #1e1e1e;
+    border-radius: 12px;
+    padding: 3px;
+}
+
+.track {
+    background: transparent;
+}
+
+.cover {
+    background: #242424;
+    border-radius: 8px;
+}
+
+.song button.liked,
+#nowLike.liked {
+    color: #fff;
+}
+
+/* Bottom navigation and mini player */
+footer {
+    background: #000;
+    border-top: 1px solid var(--pm-border);
+    padding-top: 8px;
+}
+
+#mini {
+    background: var(--pm-panel);
+    border: 1px solid var(--pm-border);
+    border-radius: 14px;
+}
+
+nav button.selected {
+    color: #fff;
+    background: #191919;
+}
+
+#progress {
+    background: #383838;
+}
+
+#progressFill {
+    background: #fff;
+}
+
+/* Now Playing */
+#player:not(.immersive) {
+    background: #000;
+}
+
+#player:not(.immersive) #nowCover {
+    border-radius: 16px;
+}
+
+#seek {
+    accent-color: #fff;
+}
+
+#controls button.active {
+    color: #fff;
+    background: #ffffff26;
+}
+
+#controls #play {
+    background: #fff;
+    color: #000;
+    border-radius: 50%;
+}
+
+/* Menus */
+#importDialog,
+#serviceDialog,
+#artworkDialog,
+#statsDialog {
+    background: #101010;
+    color: #fff;
+    border: 1px solid var(--pm-border);
+    border-radius: 20px;
+}
+
+#spotifyDirect,
+#youtubeDirect,
+#manualMatchPanel {
+    background: var(--pm-panel);
+    border: 1px solid var(--pm-border);
+    border-radius: 12px;
+    padding: 14px;
+}
+
+#importDialog input[type="checkbox"] {
+    accent-color: #fff;
+}
+
+#importDialog a,
+#youtubeBeta a,
+#youtubeResults a {
+    color: #fff;
+    text-decoration: underline;
+}
+
+#importSummary div:nth-child(2) strong,
+.importRow .matchStatus.matched,
+.manualChoice > span:last-child,
+.artExact {
+    color: #fff;
+}
+
+#importSummary div:nth-child(3) strong,
+.importRow .matchStatus,
+#importMessage {
+    color: #bdbdbd;
+}
+
+/* Statistics dashboard */
+#statsDialog {
+    width: min(560px, calc(100% - 24px));
+    max-height: 85dvh;
+    padding: 24px;
+    margin: auto;
+    overflow-y: auto;
+    box-shadow: 0 20px 60px #0008;
+}
+
+#statsDialog[open] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+#statsDialog > h2,
+#statsDialog > select,
+#statsDialog > h3,
+#statsDialog > ol,
+#statsDialog > form {
+    grid-column: 1 / -1;
+}
+
+#statsDialog h2 {
+    margin: 0 0 8px;
+    letter-spacing: -.7px;
+}
+
+#statsRange {
+    width: 100%;
+    padding: 12px;
+    background: #1c1c1c;
+    color: #fff;
+    border: 1px solid #303030;
+    border-radius: 10px;
+}
+
+#statsDialog > p {
+    margin: 0;
+    border-radius: 14px;
+    padding: 16px;
+    background: var(--pm-surface);
+    color: var(--pm-muted);
+    font-size: 14px;
+}
+
+#statsDialog > p strong {
+    display: block;
+    color: #fff;
+    font-size: 24px;
+    margin-top: 10px;
+    overflow-wrap: anywhere;
+}
+
+#statsDialog::backdrop {
+    background: #000b;
+    backdrop-filter: blur(6px);
+}
+
+/* Desktop layout */
+@media (min-width: 900px) {
+    body > .version,
+    body > h1,
+    body > .actions,
+    body > #status,
+    body > #search,
+    body > #collections,
+    body > #list {
+        max-width: 980px;
+        margin-inline: auto;
+    }
+
+    #search {
+        display: block;
+    }
+
+    #mini,
+    #progress {
+        max-width: 980px;
+        margin-inline: auto;
+    }
+
+    footer nav {
+        max-width: 620px;
+        margin-inline: auto;
+    }
+}
+</style>
 </head>
 <body>
-    <div class="version">PlaylistManager · v0.6.0</div>
+    <div class="version">PlaylistManager · v0.65.0</div>
     <h1 id="heading">Your Library</h1>
     <div class="actions"><button id="import">+ Import music</button><button id="artwork">Refresh missing covers</button><button id="importLibrary">Import library data</button></div>
     <input id="files" type="file" accept="audio/*,.mp3" multiple hidden>
@@ -2016,6 +2286,27 @@
         sync();playback();
         })();
     </script>
+    <dialog id="statsDialog">
+    <h2>Listening Statistics</h2>
+
+    <select id="statsRange">
+        <option value="0">All time</option>
+        <option value="7">Last 7 days</option>
+        <option value="30">Last 30 days</option>
+    </select>
+
+    <p>Total plays: <strong id="statsPlays">0</strong></p>
+    <p>Listening time: <strong id="statsTime">0</strong></p>
+    <p>Unique songs: <strong id="statsUnique">0</strong></p>
+    <p>Top artist: <strong id="statsArtist">—</strong></p>
+
+    <h3>Most played songs</h3>
+    <ol id="statsTopSongs"></ol>
+
+    <form method="dialog">
+        <button>Close</button>
+    </form>
+</dialog>
 </body>
 </html>
 
