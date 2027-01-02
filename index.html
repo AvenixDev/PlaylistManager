@@ -1635,6 +1635,8 @@ nav button.selected {
     color: #fff;
     border: 1px solid #303030;
     border-radius: 10px;
+    -webkit-text-fill-color: #fff;
+    background-color: #1c1c1c;
 }
 
 #statsDialog > p {
@@ -2338,10 +2340,10 @@ nav button.selected {
     <h2>Listening Statistics</h2>
 
     <select id="statsRange">
-        <option value="0">All time</option>
-        <option value="7">Last 7 days</option>
-        <option value="30">Last 30 days</option>
-    </select>
+    <option value="7">Last 7 days</option>
+    <option value="30">Last 30 days</option>
+    <option value="0">All time</option>
+</select>
 
     <p>Total plays: <strong id="statsPlays">0</strong></p>
     <p>Listening time: <strong id="statsTime">0</strong></p>

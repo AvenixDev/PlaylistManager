@@ -783,7 +783,8 @@ const title=document.createElement('span');
 const count=document.createElement('span');
         title.textContent=entry.song.name;
         count.textContent=entry.plays;
-        count.textContent=entry.plays + (entry.plays===1 ? 'play': 'plays');
+        count.textContent = entry.plays +
+    (entry.plays === 1 ? ' play' : ' plays');
         item.append(title, count);
         list.append(item);
 
