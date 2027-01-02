@@ -236,14 +236,16 @@
                 font-size: 25px
             }
 
-        #nowCover {
-            width: min(100%, 380px, 45vh);
-            height: auto;
-            aspect-ratio: 1;
-            flex: none;
-            box-shadow: 0 12px 30px #0005;
-            font-size: 64px;
-        }
+        #nowCover, #mini {
+    touch-action: pan-y pinch-zoom;
+    user-select: none;
+    -webkit-user-select: none;
+    will-change: transform;
+}
+
+#nowCover img, #miniCover img {
+    -webkit-user-drag: none;
+}
 
         #details, #timeline, #controls {
             width: 100%;

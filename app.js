@@ -791,39 +791,126 @@ function showListeningStats(){
     $('statsDialog').showModal();
 }
 function load(s){if(!s)return;{const source=coverSources(s, true)[0];if(mediaArtworkUrl){URL.revokeObjectURL(mediaArtworkUrl); mediaArtworkUrl=null;}if(source instanceof Blob){ mediaArtworkUrl=URL.createObjectURL(source);}const artworkSrc=mediaArtworkUrl||source;try{a.pause();if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(audioBlob(s));current=s.id;a.src=url;a.play().catch(e=>status('Playback error: '+err(e)));try{now(s);syncHeart()}catch(e){console.warn(e)}try{if('mediaSession'in navigator&&typeof MediaMetadata!=='undefined')navigator.mediaSession.metadata=new MediaMetadata({title:s.name,artist:s.artist||'',album:s.album||'',artwork: artworkSrc ? [{src: artworkSrc}] : []})}catch(e){console.warn(e)}}catch(e){status(err(e))}}}
-const swipeCover=$('nowCover');
-let swipeStart=null;
+function setupTrackSwipe(element, isMini = false) {
+    if (!element) return;
 
-swipeCover.addEventListener('pointerdown', e=>{
-    if(e.pointerType!=='touch' || !e.isPrimary) return;
+    let gesture = null;
+    let animation = null;
+    let blockClickUntil = 0;
 
-    swipeStart={
-        id: e.pointerId,
-        x: e.clientX,
-        y: e.clientY
-    };
-    swipeCover.setPointerCapture(e.pointerId);
-});
-swipeCover.addEventListener('pointerup', e=>{
-    if(!swipeStart || e.pointerId!==swipeStart.id) return;
+    function slideIn(offset, opacity = 1) {
+        element.style.transform = '';
 
-    const dx=e.clientX-swipeStart.x;
-    const dy=e.clientY-swipeStart.y;
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            return;
+        }
 
-    swipeStart=null;
-    if(Math.abs(dx)<60) return;
-    if(Math.abs(dx)<Math.abs(dy)*1.5) return;
-
-    if(dx<0){
-        step(1);
-    } else{
-        step(-1);
+        animation = element.animate([
+            {
+                transform: `translateX(${offset}px)`,
+                opacity
+            },
+            {
+                transform: 'translateX(0)',
+                opacity: 1
+            }
+        ], {
+            duration: 220,
+            easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)'
+        });
     }
-});
 
-swipeCover.addEventListener('pointercancel', ()=>{
-    swipeStart=null;
-});
+    element.addEventListener('pointerdown', e => {
+        if (e.pointerType !== 'touch' || !e.isPrimary) return;
+
+        if (isMini && e.target.closest('button:not(#openPlayer), a, input')) {
+            return;
+        }
+
+        animation?.cancel();
+        blockClickUntil = 0;
+
+        gesture = {
+            id: e.pointerId,
+            x: e.clientX,
+            y: e.clientY,
+            time: performance.now(),
+            dragging: false,
+            offset: 0
+        };
+    });
+
+    element.addEventListener('pointermove', e => {
+        if (!gesture || e.pointerId !== gesture.id) return;
+
+        const dx = e.clientX - gesture.x;
+        const dy = e.clientY - gesture.y;
+
+        if (!gesture.dragging) {
+            if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) {
+                gesture = null;
+                return;
+            }
+
+            if (Math.abs(dx) < 8) return;
+
+            gesture.dragging = true;
+            element.setPointerCapture(e.pointerId);
+        }
+
+        gesture.offset = dx * 0.65;
+
+        element.style.transform =
+            `translateX(${gesture.offset}px)`;
+    });
+
+    element.addEventListener('pointerup', e => {
+        if (!gesture || e.pointerId !== gesture.id) return;
+
+        const dx = e.clientX - gesture.x;
+        const dy = e.clientY - gesture.y;
+        const elapsed = performance.now() - gesture.time;
+        const speed = Math.abs(dx) / Math.max(1, elapsed);
+
+        const swipe =
+            Math.abs(dx) > Math.abs(dy) * 1.2 &&
+            (
+                Math.abs(dx) >= 40 ||
+                (Math.abs(dx) >= 18 && speed > 0.35)
+            );
+
+        const offset = gesture.offset;
+
+        if (swipe || gesture.dragging) {
+            blockClickUntil = performance.now() + 350;
+        }
+
+        gesture = null;
+
+        if (swipe) {
+            step(dx < 0 ? 1 : -1);
+            slideIn(dx < 0 ? 65 : -65, 0.5);
+        } else {
+            slideIn(offset);
+        }
+    });
+
+    element.addEventListener('pointercancel', () => {
+        if (!gesture) return;
+        slideIn(gesture.offset);
+        gesture = null;
+    });
+
+    element.addEventListener('click', e => {
+        if (performance.now() < blockClickUntil && e.detail !== 0) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+        }
+    }, true);
+}
+
+setupTrackSwipe($('nowCover'));
+setupTrackSwipe($('mini'), true);
 function step(n){const pool=queue?queue.map(id=>songs.find(s=>s.id===id)).filter(Boolean):scope();if(!pool.length)return;let i=pool.findIndex(s=>s.id===current);if(shuffle&&pool.length>1){let j;do{j=Math.floor(Math.random()*pool.length)}while(j===i);i=j}else i=i<0?0:(i+n+pool.length)%pool.length;load(pool[i])}
 $('play').onclick=()=>current?(a.paused?a.play().catch(()=>status('Playback unavailable')):a.pause()):(queue=scope().map(s=>s.id),load(scope()[0]));$('next').onclick=()=>step(1);$('prev').onclick=()=>step(-1);$('shuffle').onclick=()=>{$('shuffle').classList.toggle('active',shuffle=!shuffle)};$('repeat').onclick=()=>{$('repeat').classList.toggle('active',repeat=!repeat);a.loop=repeat};a.onended=()=>step(1);a.onplay=()=>$('play').textContent='Ⅱ';a.onpause=()=>$('play').textContent='▶';a.onerror=()=>status('Audio playback failed: '+(a.error?.message||a.error?.code||'unknown'));const fmt=t=>Number.isFinite(t)?Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0'):'0:00';a.ontimeupdate=a.onloadedmetadata=()=>{$('seek').value=a.duration?100*a.currentTime/a.duration:0;$('time').textContent=fmt(a.currentTime)+' / '+fmt(a.duration)};$('seek').oninput=()=>{if(Number.isFinite(a.duration))a.currentTime=a.duration*$('seek').value/100};if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(console.warn);
 
