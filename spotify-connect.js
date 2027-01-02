@@ -59,11 +59,52 @@ function validNext(value){
  if(u.origin!=='https://api.spotify.com'||u.pathname!=='/v1/me/tracks'||u.username||u.password||u.hash)throw Error('Unexpected Spotify pagination URL.');
  return u.href;
 }
-function sanitize(item){
- const t=item?.track;
- if(!t||t.type&&t.type!=='track'||t.is_local||!ID.test(t.id||'')||typeof t.name!=='string'||!t.name.trim())return null;
- const artists=Array.isArray(t.artists)?t.artists.filter(a=>typeof a?.name==='string'&&a.name.trim()).map(a=>({name:a.name})): [];
- return {track:{name:t.name,artists,album:{name:typeof t.album?.name==='string'?t.album.name:''},uri:'spotify:track:'+t.id,type:'track'}};
+function sanitize(item) {
+    const t = item?.track;
+
+    if (!t || t.type && t.type !== 'track' ||
+        t.is_local || !ID.test(t.id || '') ||
+        typeof t.name !== 'string' || !t.name.trim()) {
+        return null;
+    }
+
+    const artists = Array.isArray(t.artists)
+        ? t.artists.filter(a =>
+            typeof a?.name === 'string' && a.name.trim()
+        ).map(a => ({ name: a.name }))
+        : [];
+
+    const images = Array.isArray(t.album?.images)
+        ? t.album.images : [];
+
+    const image = images.filter(i => {
+        try {
+            const u = new URL(i.url);
+
+            return u.origin === 'https://i.scdn.co' &&
+                !u.username && !u.password &&
+                !u.search && !u.hash &&
+                /^\/image\/[A-Za-z0-9]+$/.test(u.pathname);
+        } catch {
+            return false;
+        }
+    }).sort((a, b) =>
+        (Number(b.width) || 0) - (Number(a.width) || 0)
+    )[0];
+
+    return {
+        previewArtwork: image?.url || '',
+        track: {
+            name: t.name,
+            artists,
+            album: {
+                name: typeof t.album?.name === 'string'
+                    ? t.album.name : ''
+            },
+            uri: 'spotify:track:' + t.id,
+            type: 'track'
+        }
+    };
 }
 async function readLiked(callback,onProgress=()=>{},fetcher=root.fetch.bind(root)){
  if(!callback||callback.error)throw Error(callback?.error||'No Spotify authorization.');
