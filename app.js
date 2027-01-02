@@ -1409,8 +1409,66 @@ replacements.set(m.song.id, transferred);
    }
    const changedCollections=JSON.stringify(collections)!==JSON.stringify(next);
    if(changedCollections){localStorage.setItem('pm-collections',JSON.stringify(next));collections=next}
-   const remembered=remember();
-   await refresh();now(songs.find(s=>s.id===current));syncHeart();update();
+   const remembered = remember();
+
+await refresh();
+
+const matchedIds = new Set(
+    matched.map(m => m.song.id)
+);
+
+const pending = songs.filter(s =>
+    matchedIds.has(s.id) &&
+    !s.customCover &&
+    !s.coverLocked &&
+    coverSources(s, false).length === 0
+);
+
+if (pending.length && confirm(
+    'Find missing covers for ' + pending.length +
+    ' matched songs? Song metadata will be sent to Apple artwork search.'
+)) {
+    let found = 0;
+
+    for (const [i, song] of pending.entries()) {
+        message(
+            'Finding covers: ' +
+            (i + 1) + ' / ' + pending.length
+        );
+
+        try {
+            const cleaned = cleanSong(song);
+            let data;
+
+            try {
+                data = await lookup(cleaned);
+            } finally {
+                await new Promise(r => setTimeout(r, 3100));
+            }
+
+            const hit = matchArt(
+                data.results || [],
+                cleaned
+            );
+
+            if (hit && await imageWorks(hit.artworkUrl100)) {
+                await save(await applyArt(song, hit));
+                found++;
+            }
+
+        } catch (e) {
+            console.warn('Artwork lookup:', e);
+        }
+    }
+
+    await refresh();
+
+    notices.push(found + ' missing covers added.');
+}
+
+now(songs.find(s => s.id === current));
+syncHeart();
+update();
    const done=metaCount+' song metadata record(s) updated · '+newLinks+' Spotify link(s) added · '+otherLinks+' other service link(s) added · '+newLikes+' new likes · '+playlists+' playlist(s) processed.';
    status('Library import complete. '+done);
    message(done+(remembered?' Preview saved on this device.':' Preview could not be saved; export the unmatched CSV before closing the app.'));
