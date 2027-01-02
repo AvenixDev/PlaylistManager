@@ -1679,7 +1679,12 @@ nav button.selected {
 <body>
     <div class="version">Magicio · v0.65.0</div>
     <h1 id="heading">Your Library</h1>
-    <div class="actions"><button id="import">+ Import music</button><button id="artwork">Refresh missing covers</button><button id="importLibrary">Import library data</button></div>
+    <div class="actions"><button id="import">+ Import music</button><button id="artwork">Refresh missing covers</button><button id="importLibrary">Import library data</button><button id="backupLibrary" type="button">Back up library</button>
+<button id="restoreLibrary" type="button">Restore library</button>
+
+<input id="restoreBackupFile" type="file" hidden>
+
+<a id="downloadBackup" hidden>Save backup to Files</a></div>
     <input id="files" type="file" accept="audio/*,.mp3" multiple hidden>
     <p id="status" role="status">Loading library…</p>
     <input id="search" placeholder="Search songs, artists or albums" aria-label="Search library">

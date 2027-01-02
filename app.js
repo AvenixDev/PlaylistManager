@@ -1512,3 +1512,407 @@ document.addEventListener('visibilitychange', () => {
  help();
  restoreSpotifyCallback();
 })();
+(function () {
+    const backupButton = $('backupLibrary');
+    const restoreButton = $('restoreLibrary');
+    const restoreFile = $('restoreBackupFile');
+    const download = $('downloadBackup');
+
+    const MAX_SIZE = 1024 * 1024 * 1024;
+    let backupUrl = null;
+
+    function readSaved(key, fallback) {
+        try {
+            return JSON.parse(localStorage.getItem(key)) || fallback;
+        } catch {
+            return fallback;
+        }
+    }
+
+    const statsKey = typeof STATS_KEY !== 'undefined'
+        ? STATS_KEY : 'pm-listening-stats';
+
+    const recentKey = 'pm-recently-played';
+
+    function lockBackup(value) {
+        busy = value;
+        backupButton.disabled = value;
+        restoreButton.disabled = value;
+    }
+
+    backupButton.onclick = async () => {
+        if (!db || busy) return;
+
+        if (!songs.length) {
+            status('Your library is empty.');
+            return;
+        }
+
+        lockBackup(true);
+
+        try {
+            if (!window.zip) throw Error('ZIP support unavailable.');
+
+            if (typeof flushListening === 'function') {
+                flushListening();
+            }
+
+            status('Preparing library backup...');
+
+            const parts = [];
+
+            function encode(value) {
+                return JSON.parse(JSON.stringify(value, (key, data) => {
+                    const isBlob = data instanceof Blob;
+                    const isBuffer = data instanceof ArrayBuffer ||
+                        ArrayBuffer.isView(data);
+
+                    if (!isBlob && !isBuffer) return data;
+
+                    const blob = isBlob ? data : new Blob([data]);
+                    const path = 'files/' + parts.length;
+
+                    parts.push({ path, blob });
+
+                    return {
+                        backupPart: path,
+                        kind: isBlob ? 'blob' : 'buffer',
+                        type: blob.type
+                    };
+                }));
+            }
+
+            const records = songs.map(song => {
+                let copy = { ...song };
+
+                // Account-imported metadata can be reconnected separately.
+                if (copy.spotifyTransfer) {
+                    copy = window.LibraryImport.removeSpotifyTransfer(copy);
+                }
+
+                if (copy.youtubeTransfer) {
+                    copy = window.LibraryImport.removeYouTubeTransfer(copy);
+                }
+
+                copy.blob = audioBlob(song);
+                delete copy.buffer;
+
+                return encode(copy);
+            });
+
+            const directLikes = new Set([
+                ...(collections.spotifyLikes || []),
+                ...(collections.youtubeLikes || [])
+            ]);
+
+            const manifest = {
+                version: 1,
+                format: 'magicio-backup',
+                songs: records,
+                collections: {
+                    likes: collections.likes.filter(id => !directLikes.has(id)),
+                    lists: collections.lists
+                },
+                recent: readSaved(recentKey, []),
+                stats: readSaved(statsKey, {})
+            };
+
+            const json = JSON.stringify(manifest);
+
+            const total = parts.reduce(
+                (size, part) => size + part.blob.size, 
+                new Blob([json]).size
+            );
+
+            if (total > MAX_SIZE) {
+                throw Error('Library exceeds the 1 GB backup limit.');
+            }
+
+            const writer = new zip.ZipWriter(
+                new zip.BlobWriter('application/zip')
+            );
+
+            await writer.add(
+                'manifest.json',
+                new zip.TextReader(json),
+                { level: 0 }
+            );
+
+            for (const [i, part] of parts.entries()) {
+                status(`Backing up files: ${i + 1}/${parts.length}`);
+
+                await writer.add(
+                    part.path,
+                    new zip.BlobReader(part.blob),
+                    { level: 0, useWebWorkers: false }
+                );
+            }
+
+            const backup = await writer.close();
+
+            if (backupUrl) URL.revokeObjectURL(backupUrl);
+
+            backupUrl = URL.createObjectURL(backup);
+
+            download.href = backupUrl;
+            download.download =
+                'Magicio-backup-' +
+                new Date().toISOString().slice(0, 10) +
+                '.zip';
+
+            download.hidden = false;
+
+            status('Backup ready. Save the backup to Files.');
+
+        } catch (e) {
+            status('Backup failed: ' + e.message);
+        } finally {
+            lockBackup(false);
+        }
+    };
+
+    restoreButton.onclick = () => {
+        if (db && !busy) restoreFile.click();
+    };
+
+    restoreFile.onchange = async () => {
+        const file = restoreFile.files[0];
+        restoreFile.value = '';
+
+        if (!file || !db || busy) return;
+
+        lockBackup(true);
+
+        let reader;
+        let audioSaved = false;
+
+        try {
+            if (!window.zip) throw Error('ZIP support unavailable.');
+            if (file.size > MAX_SIZE + 10 * 1024 * 1024) {
+                throw Error('Backup exceeds the size limit.');
+            }
+
+            status('Checking backup...');
+
+            reader = new zip.ZipReader(new zip.BlobReader(file));
+
+            const entries = new Map();
+            let totalSize = 0;
+
+            for await (const entry of reader.getEntriesGenerator()) {
+                if (entry.directory) continue;
+
+                if (entries.has(entry.filename) ||
+                    entries.size >= 30000 ||
+                    !Number.isSafeInteger(entry.uncompressedSize) ||
+                    entry.uncompressedSize < 0) {
+                    throw Error('Invalid backup archive.');
+                }
+
+                totalSize += entry.uncompressedSize;
+
+                if (totalSize > MAX_SIZE) {
+                    throw Error('Extracted backup exceeds the size limit.');
+                }
+
+                entries.set(entry.filename, entry);
+            }
+
+            async function readPart(path, type, limit = MAX_SIZE) {
+                const entry = entries.get(path);
+
+                if (!entry || entry.uncompressedSize > limit) {
+                    throw Error('Invalid or missing backup file.');
+                }
+
+                const chunks = [];
+                let size = 0;
+
+                await entry.getData(new WritableStream({
+                    write(chunk) {
+                        size += chunk.byteLength;
+
+                        if (size > entry.uncompressedSize) {
+                            throw Error('Invalid extracted file size.');
+                        }
+
+                        chunks.push(chunk.slice());
+                    }
+                }), { checkSignature: true, useWebWorkers: false });
+
+                if (size !== entry.uncompressedSize) {
+                    throw Error('Incomplete backup file.');
+                }
+
+                return new Blob(chunks, { type });
+            }
+
+            const manifest = JSON.parse(
+                await (await readPart(
+                    'manifest.json', 'application/json', 32 * 1024 * 1024
+                )).text()
+            );
+
+            if (manifest.format !== 'magicio-backup' ||
+                manifest.version !== 1 ||
+                !Array.isArray(manifest.songs)) {
+                throw Error('Unsupported Magicio backup.');
+            }
+
+            async function decode(value) {
+                if (!value || typeof value !== 'object') return value;
+
+                if (value.backupPart) {
+                    if (!/^files\/\d+$/.test(value.backupPart)) {
+                        throw Error('Invalid backup reference.');
+                    }
+
+                    const blob = await readPart(
+                        value.backupPart, value.type || ''
+                    );
+
+                    return value.kind === 'buffer'
+                        ? await blob.arrayBuffer()
+                        : blob;
+                }
+
+                if (Array.isArray(value)) {
+                    return Promise.all(value.map(decode));
+                }
+
+                const result = {};
+
+                for (const [key, data] of Object.entries(value)) {
+                    if (['__proto__', 'constructor', 'prototype'].includes(key)) {
+                        throw Error('Invalid backup metadata.');
+                    }
+
+                    result[key] = await decode(data);
+                }
+
+                return result;
+            }
+
+            const existing = new Set(songs.map(s => s.id));
+            const restored = [];
+
+            for (const record of manifest.songs) {
+                if (typeof record.id !== 'string' ||
+                    typeof record.name !== 'string') {
+                    throw Error('Invalid song record.');
+                }
+
+                if (existing.has(record.id)) continue;
+
+                const song = await decode(record);
+
+                if (!(song.blob instanceof Blob) || !song.blob.size) {
+                    throw Error('Missing audio data.');
+                }
+
+                restored.push(song);
+                existing.add(song.id);
+            }
+
+            if (!confirm(`Restore ${restored.length} songs? Existing songs will be kept.`)) {
+                status('Restore cancelled.');
+                return;
+            }
+
+            await store(o => {
+                for (const song of restored) o.add(song);
+            });
+
+            audioSaved = true;
+
+            function mergeIds(first, second) {
+                return [...new Set([
+                    ...(first || []),
+                    ...(second || [])
+                ])].filter(id => existing.has(id));
+            }
+
+            const saved = manifest.collections || {};
+
+            collections.likes = mergeIds(
+                collections.likes, saved.likes
+            );
+
+            for (const playlist of saved.lists || []) {
+                const currentList = collections.lists.find(
+                    p => p.id === playlist.id
+                );
+
+                if (currentList) {
+                    currentList.ids = mergeIds(currentList.ids, playlist.ids);
+                } else {
+                    collections.lists.push({
+                        ...playlist,
+                        ids: mergeIds([], playlist.ids)
+                    });
+                }
+            }
+
+            if (!persist()) throw Error('Could not save restored playlists.');
+
+            const recent = new Map();
+
+            for (const entry of [
+                ...readSaved(recentKey, []),
+                ...(manifest.recent || [])
+            ]) {
+                if (!existing.has(entry.id)) continue;
+
+                if (!recent.has(entry.id) ||
+                    recent.get(entry.id).playedAt < entry.playedAt) {
+                    recent.set(entry.id, entry);
+                }
+            }
+
+            localStorage.setItem(recentKey, JSON.stringify(
+                [...recent.values()]
+                    .sort((a, b) => b.playedAt - a.playedAt)
+                    .slice(0, 20)
+            ));
+
+            if (typeof flushListening === 'function') flushListening();
+
+            const stats = readSaved(statsKey, {});
+
+            for (const [day, entries] of Object.entries(manifest.stats || {})) {
+                if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) continue;
+
+                stats[day] ||= {};
+
+                for (const [id, data] of Object.entries(entries)) {
+                    if (!existing.has(id)) continue;
+                    if (['__proto__', 'constructor', 'prototype'].includes(id)) continue;
+
+                    const old = stats[day][id] || {};
+
+                    stats[day][id] = {
+                        plays: Math.max(old.plays || 0, data.plays || 0),
+                        seconds: Math.max(old.seconds || 0, data.seconds || 0)
+                    };
+                }
+            }
+
+            localStorage.setItem(statsKey, JSON.stringify(stats));
+
+            await refresh();
+
+            status(`Restore complete: ${restored.length} songs recovered.`);
+
+        } catch (e) {
+            if (audioSaved) await refresh().catch(console.warn);
+
+            status(
+                (audioSaved ? 'Audio restored, but some library details failed: '
+                    : 'Restore failed: ') + e.message
+            );
+        } finally {
+            if (reader) await reader.close().catch(console.warn);
+            lockBackup(false);
+        }
+    };
+})();
