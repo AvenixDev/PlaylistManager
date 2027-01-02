@@ -8,7 +8,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <link rel="manifest" href="manifest.json">
     <link rel="apple-touch-icon" href="icon-192.png">
-    <title>Magicio</title>
+    <title>PlaylistManager</title>
     <style>
         * {
             box-sizing: border-box
@@ -236,16 +236,14 @@
                 font-size: 25px
             }
 
-        #nowCover, #mini {
-    touch-action: pan-y pinch-zoom;
-    user-select: none;
-    -webkit-user-select: none;
-    will-change: transform;
-}
-
-#nowCover img, #miniCover img {
-    -webkit-user-drag: none;
-}
+        #nowCover {
+            width: min(100%, 380px, 45vh);
+            height: auto;
+            aspect-ratio: 1;
+            flex: none;
+            box-shadow: 0 12px 30px #0005;
+            font-size: 64px;
+        }
 
         #details, #timeline, #controls {
             width: 100%;
@@ -1379,25 +1377,6 @@
     </style>
     <style>
 /* Monochrome theme */
-#player:not(.immersive) #nowCover {
-    --cover-size: min(calc(100vw - 24px), 500px);
-
-    width: var(--cover-size);
-    height: var(--cover-size);
-    min-height: var(--cover-size);
-    flex: 0 0 var(--cover-size);
-    aspect-ratio: 1 / 1;
-    border-radius: 16px;
-}
-#player.immersive[data-view="spectrum"] #nowCover {
-    --cover-size: min(88vw, 440px, 44vh);
-
-    width: var(--cover-size);
-    height: var(--cover-size);
-    min-height: var(--cover-size);
-    flex: 0 0 var(--cover-size);
-    aspect-ratio: 1 / 1;
-}
 #nowCover {
     touch-action: pan-y pinch-zoom;
     user-select: none;
@@ -1677,14 +1656,9 @@ nav button.selected {
 </style>
 </head>
 <body>
-    <div class="version">Magicio · v0.65.0</div>
+    <div class="version">PlaylistManager · v0.65.0</div>
     <h1 id="heading">Your Library</h1>
-    <div class="actions"><button id="import">+ Import music</button><button id="artwork">Refresh missing covers</button><button id="importLibrary">Import library data</button><button id="backupLibrary" type="button">Back up library</button>
-<button id="restoreLibrary" type="button">Restore library</button>
-
-<input id="restoreBackupFile" type="file" hidden>
-
-<a id="downloadBackup" hidden>Save backup to Files</a></div>
+    <div class="actions"><button id="import">+ Import music</button><button id="artwork">Refresh missing covers</button><button id="importLibrary">Import library data</button></div>
     <input id="files" type="file" accept="audio/*,.mp3" multiple hidden>
     <p id="status" role="status">Loading library…</p>
     <input id="search" placeholder="Search songs, artists or albums" aria-label="Search library">
